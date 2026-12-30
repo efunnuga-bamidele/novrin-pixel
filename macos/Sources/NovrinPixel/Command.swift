@@ -142,6 +142,7 @@ enum Command: Int, CaseIterable {
         }
     }
     @MainActor func run(_ d: Desk, _ w: PixelWindow) {
+        if d.pull != nil { d.up() }
         let c = w.canvas, s = d.sprite, l = s.layer, r = d.frames
         if let tool { d.tool = tool; c.focus(); return }
         switch self {

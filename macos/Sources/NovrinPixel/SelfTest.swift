@@ -387,6 +387,22 @@ import PixelCore
             c.paste(nil); await h.done(); d.first = 1; d.second = 3; d.steps(2); await h.done(); say("steps with a piece in the hand", d.sprite.colours.list.count == n! + 2 && colours().contains(Colour(1, 2, 3)))
             await fresh(); await h.click(Dot(0, 0)); c.paste(nil); await h.done(); d.removeUnused(); await h.done(); say("the colours of a piece in the hand are used", d.sprite.colours.list.count == 3 && colours().contains(Colour(250, 1, 2)) && colours().contains(Colour(1, 2, 3)))
             await fresh(); await h.click(Dot(0, 0)); c.paste(nil); await h.done(); d.first = 3; let q = asked.count; answers = [second]; d.removeColour(); await h.done(); say("taking out a used colour asks", asked.count == q + 1 && d.sprite.colours[3] == Colours.ready[0][3]); answers = []
+            await fresh(); await h.click(Dot(0, 0)); c.paste(nil); await h.done(); d.move(colour: 0, to: 4); await h.done(); say("moving a colour with a piece in the hand", d.sprite.colours.list.count == n && colours().contains(Colour(250, 1, 2)) && d.sprite.colours[5] == Colours.ready[0][1])
+            // The colours in the hand stay the same when another is taken out
+            await fresh(); let was8 = d.sprite.colours[8], was5 = d.sprite.colours[5]; d.first = 3; d.second = 8; d.row = 4...6; d.removeColour(); await h.done(); say("the second colour stays the same", d.sprite.colours[d.second] == was8 && d.second == 7 && d.row == 3...5)
+            await fresh(); await h.click(Dot(0, 0)); d.first = 5; await h.click(Dot(1, 0)); d.second = 3; let was3 = d.sprite.colours[3]; d.removeUnused(); await h.done(); say("also after all unused ones are gone", d.sprite.colours.list.count == 2 && d.sprite.colours[d.first] == was5 && d.sprite.colours[d.second] == was3)
+            // Another frame or layer in the middle of a stroke
+            await fresh(); await h.click(Dot(1, 1)); d.change("x") { try $0.addFrame(isEmpty: true) }; await h.click(Dot(9, 9)); d.go(frame: 0); await h.pull([Dot(3, 3), Dot(9, 3)], up: false); await h.key(47, "."); h.event(.leftMouseUp, h.spot(Dot(9, 3)), []); await h.done()
+            say("a stroke stays in its frame", d.sprite.frame == 1 && h.count(3) == 1 && h.at(9, 9) == 3); d.go(frame: 0); say("and is there", h.count(3) == 8)
+            await fresh(); await h.click(Dot(1, 1)); d.change("x") { $0.startTiles(8, 8); try $0.addLayer(isTiles: true) }; d.go(layer: 0); await h.pull([Dot(3, 3), Dot(9, 3)], up: false); await h.key(126, "\u{F700}"); h.event(.leftMouseUp, h.spot(Dot(9, 3)), []); await h.done()
+            say("a stroke stays in its layer", d.sprite.layer == 1 && d.sprite.cel == nil); d.go(layer: 0); say("with all its dots", h.count(3) == 8)
+            // A piece that is dragged while the frame changes
+            await fresh(); await h.click(Dot(2, 2)); d.change("x") { try $0.addFrame(isEmpty: true) }; await h.click(Dot(20, 20)); d.go(frame: 0); await h.tool(.move); await h.pull([Dot(2, 2), Dot(5, 5)], up: false); d.go(frame: 1); h.event(.leftMouseDragged, h.spot(Dot(9, 9)), []); h.event(.leftMouseUp, h.spot(Dot(9, 9)), []); await h.done(); d.tool = .pencil
+            say("the picture of the other frame stays where it is", h.at(20, 20) == 3 && h.count(3) == 1)
+            // A picture that becomes ready while something is drawn, or when the layer is locked
+            c.pasteboard.clearContents(); c.pasteboard.setData(try! Export.png(clip, 0, scale: 1), forType: .png)
+            await fresh(); c.paste(nil); await h.pull([Dot(3, 3), Dot(9, 3)], up: false); await expect("the piece is there") { d.lifted != nil }; h.event(.leftMouseUp, h.spot(Dot(9, 3)), []); await h.done(); say("the stroke is not lost", h.count(3) == 7)
+            await fresh(); c.paste(nil); d.toggle(lock: 0); await expect("a locked layer is left alone") { d.aside == nil }; say("and it is said", d.lifted == nil && d.said.contains("locked"))
             // The choice goes with the piece
             await fresh(); await h.pull([Dot(2, 2), Dot(4, 2)]); await h.tool(.area); await h.pull([Dot(2, 2), Dot(4, 4)]); await h.tool(.move); await h.pull([Dot(3, 3), Dot(13, 13)]); await h.menu("Cut to What Is Chosen", app); say("cut to the piece where it lies now", d.sprite.width == 3 && h.count(3) == 3)
             // Cut off dots are still told after saving

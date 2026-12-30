@@ -207,7 +207,7 @@ extension Desk {
     }
     func clear() {
         if lifted != nil { return clearPiece() }
-        guard mayWork(), pull == nil else { return }
+        guard pull == nil, mayWork() else { return }
         let l = sprite.current
         if l.isLocked { return say("“\(l.name)” is locked.") }
         guard sprite.cel != nil else { return }
@@ -218,7 +218,7 @@ extension Desk {
     // MARK: Moving a piece
 
     func toolChanged(_ old: Tool) {
-        if pull != nil { drop() }
+        if pull != nil { up() }
         if old == .move { leaveMoving() }
         if tool == .move { lift() }
         canvas()?.toolChanged()
@@ -245,7 +245,7 @@ extension Desk {
         canvas()?.overlay.needsDisplay = true
     }
     func turnPiece(_ t: Turning) { guard var f = form else { return }; f.turn(t); pull(f) }
-    func dropPiece() { let had = laid != nil; lifted = nil; form = nil; laid = nil; if had { keepPiece() }; canvas()?.overlay.needsDisplay = true }
+    func dropPiece() { let had = laid != nil; canvas()?.letPieceGo(); lifted = nil; form = nil; laid = nil; if had { keepPiece() }; canvas()?.overlay.needsDisplay = true }
     /// Lays it down where it is.
     func leaveMoving() {
         guard let l = lifted, let f = form else { return }
@@ -320,7 +320,10 @@ extension Desk {
                     let n = q.numbers(t.image(0))
                     return (Piece(t.width, t.height, n.cells), q, n.added, n.changed)
                 }
-                guard copy === mine, mayWork(), !sprite.current.isTiles else { return }
+                // Everything may be different by now, also the layer
+                guard copy === mine, mayWork() else { return }
+                if sprite.current.isTiles { return say("Pieces cannot be put on a tile layer yet. Choose a layer of dots.") }
+                if sprite.current.isLocked { return say("“\(sprite.current.name)” is locked.") }
                 leaveMoving()
                 var q = sprite
                 // The palette may have changed meanwhile

@@ -260,7 +260,7 @@ public enum SpriteFile {
     /// A sprite that is damaged or from a newer version is never replaced, also not when the save panel has asked.
     public static func mayReplace(_ u: URL) throws {
         guard u.pathExtension.lowercased() == ending, Stamp(u) != nil else { return }
-        do { _ = try open(u) } catch let e as Trouble where e.kind == .newer { throw Trouble("There is a sprite from a newer version with this name. Choose another name.") } catch let e as Trouble where e.kind == .damaged { throw Trouble("There is a damaged sprite with this name, and something may still be read from it. Choose another name.") } catch {}
+        do { _ = try open(u) } catch let e as Trouble where e.kind == .newer { throw Trouble("There is a sprite from a newer version with this name. Choose another name.") } catch let e as Trouble where e.kind == .damaged { throw Trouble("There is a damaged sprite with this name, and something may still be read from it. Choose another name.") } catch { throw Trouble("The sprite that has this name now could not be checked. Choose another name.") }
     }
     @discardableResult public static func save(_ s: Sprite, to u: URL, _ rule: Disk.Rule, stop: Flag? = nil, progress: @escaping (Double) -> Void = { _ in }) throws -> Stamp {
         try Disk.save(to: u, rule, { try Recorder($0).add(s, nil, stop: stop) { progress($0 * 0.6) } }) { half in

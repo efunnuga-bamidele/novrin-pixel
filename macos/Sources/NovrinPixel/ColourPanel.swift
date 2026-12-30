@@ -110,7 +110,21 @@ extension Desk {
         guard n > 0, sprite.colours.list.count > 1 else { return }
         count({ $0.uses()[n] }) { [self] k in
             if k > 0, !agree("Take a colour out that is used?", "\(k.formatted()) dot\(k == 1 ? " has" : "s have") this colour and will get the closest of the others. Undo brings it back.", "Take It Out") { return }
-            work("Remove Colour", "Working…") { try $0.removeColours(n - 1...n - 1, $1) }
+            work("Remove Colour", "Working…", done: hand(without: [n])) { try $0.removeColours(n - 1...n - 1, $1) }
+        }
+    }
+    /// The colours in the hand and the row stay the same colours when others before them are taken out. `gone` counts from 1.
+    private func hand(without gone: [Int]) -> (Bool) -> Void {
+        let old = sprite.colours, out = Set(gone.map(UInt16.init)), a = first, b = second, r = row
+        func to(_ v: UInt16) -> UInt16 {
+            guard v > 0 else { return 0 }
+            let n = out.contains(v) ? old.closest(old[v], without: out) : v
+            return n - UInt16(out.count { $0 < n })
+        }
+        return { [weak self] ok in
+            guard ok, let self else { return }
+            first = to(a); second = to(b)
+            row = r.flatMap { r in r.contains { out.contains(UInt16($0 + 1)) } ? nil : Int(to(UInt16(r.lowerBound + 1))) - 1...Int(to(UInt16(r.upperBound + 1))) - 1 }
         }
     }
     func steps(_ n: Int) {
@@ -143,7 +157,7 @@ extension Desk {
             guard !free.isEmpty else { return say("Every colour is used.") }
             let gone = free.count == n ? Array(free.dropFirst()) : free
             guard !gone.isEmpty else { return }
-            work("Remove Unused Colours", "Working…", done: { [self] in if $0 { say("\(gone.count) colour\(gone.count == 1 ? "" : "s") taken out.") } }) { s, stop in for i in gone.reversed() { try s.removeColours(i - 1...i - 1, stop) } }
+            work("Remove Unused Colours", "Working…", done: { [self, hand = hand(without: gone)] in hand($0); if $0 { say("\(gone.count) colour\(gone.count == 1 ? "" : "s") taken out.") } }) { s, stop in for i in gone.reversed() { try s.removeColours(i - 1...i - 1, stop) } }
         }
     }
 }

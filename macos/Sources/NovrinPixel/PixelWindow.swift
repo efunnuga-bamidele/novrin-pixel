@@ -95,7 +95,7 @@ import UniformTypeIdentifiers
                 do { s = .success(try await apart { try h.take(i.data, cutting: c, reduction: r, size: size, stop: flag).sprite(i.name) }) } catch { s = .failure(error) }
                 desk.end()
                 switch s {
-                case .success(let s): await desk.new(s)
+                case .success(let s): await desk.settle(); await desk.new(s)
                 case .failure(let e): if (e as? Trouble)?.kind != .stopped { desk.tell("“\(i.name)” could not be brought in.", Desk.words(e)) }
                 }
             }

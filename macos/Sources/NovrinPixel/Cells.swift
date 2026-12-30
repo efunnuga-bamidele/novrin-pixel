@@ -113,6 +113,10 @@ final class PaletteView: CellsView {
 extension Desk {
     /// The dots go with their colour, so the picture stays the same.
     func move(colour a: Int, to b: Int) {
+        // A piece in the hand may bring new colours; the palette may be shorter than when the pull began
+        guard mayWork() else { return }
+        leaveMoving()
+        guard sprite.colours.list.indices.contains(a), sprite.colours.list.indices.contains(b) else { return }
         let f = colour(Int(first), a, b), g = colour(Int(second), a, b)
         var o = Array(sprite.colours.list.indices)
         o.insert(o.remove(at: a), at: b)

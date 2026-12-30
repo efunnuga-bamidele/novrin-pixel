@@ -205,6 +205,8 @@ final class CanvasView: NSView {
     override func otherMouseUp(with e: NSEvent) { if case .pan = drag { release(e) } }
     /// The app is left in the middle of a stroke: what is drawn stays.
     func letGo() { if case .pan = drag { NSCursor.pop() }; drag = nil; if desk.pull != nil { desk.up() }; desk.borrowed = nil; toolChanged() }
+    /// The piece that is being dragged is not in the hand any more.
+    func letPieceGo() { switch drag { case .piece, .turn, .size: drag = nil; default: break } }
     override func resignFirstResponder() -> Bool { if desk.borrowed != nil { desk.borrowed = nil; toolChanged() }; return true }
 
     override func scrollWheel(with e: NSEvent) {
