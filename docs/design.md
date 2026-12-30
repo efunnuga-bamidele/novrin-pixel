@@ -53,7 +53,7 @@ While a tool is pulled, the picture shows the real result, worked out from the s
 - **Shading**: each dot moves one step along the colour row, once in each pull. Dots of other colours stay.
 - **Eyedropper**, also with ⌥ while drawing. **Mirrors**: left and right, top and bottom, both; the axis can be moved by half dots.
 - **Choosing**: box, lasso, colour (joined or everywhere); new, added, taken away. All tools keep to it.
-- **Move**: takes what is chosen, or the whole picture. The piece can be moved, turned by quarters, mirrored, made larger by whole numbers and turned freely. It is always worked out from the piece as it was taken, so many small changes do not wear it out. Clear dots of the piece do not cover. Whatever else is begun lays it down first. When it is laid down, dots outside the canvas are cut off, with a word.
+- **Move**: takes what is chosen, or the whole picture. The piece can be moved, turned by quarters, mirrored, made larger by whole numbers and turned freely. It is always worked out from the piece as it was taken, so many small changes do not wear it out. Clear dots of the piece do not cover. Whatever else is begun lays it down first. In the same way a line that is still being drawn ends before the layer, the frame or anything else changes. When it is laid down, dots outside the canvas are cut off, with a word.
 - **Free turning** keeps the colours of the palette: the piece is enlarged with rounded steps (Scale2x, two or three times), turned, and one dot of each group is taken. Quarter turns are exact.
 - **Whole sprite**: canvas size, cut to the chosen area or to what is drawn, mirror, quarter turns, larger and smaller by whole numbers. Smaller keeps one dot of each group; the app says before when that loses something.
 
