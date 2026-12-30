@@ -223,6 +223,56 @@ import Testing
             for i in before.indices where after[i] != before[i] { #expect(after[i] == v); let q = Place(raw: r.map[i / s.width / t.height * mw + i % s.width / t.width]); #expect(p.tile == 0 ? q.tile == t.tiles.count + 1 : q.tile == p.tile) }
         }
     }
+    /// Merging shows the same as before, and never takes a colour away without counting it.
+    @Test func merging() throws {
+        var d = Dice(31)
+        for k in 0..<24 {
+            var s = random(&d, layers: 3, frames: 3)
+            if k % 2 == 0 { s.colours.list = s.colours.list.map { Colour($0.r, $0.g, $0.b) } }
+            while s.current.isTiles { s.layerToDots() }
+            for l in s.layers.indices { s.change(layer: l) { $0.isVisible = true; $0.strength = k % 3 == 0 ? 60 : 100 } }
+            s.go(layer: s.layers.count - 1)
+            while s.layer > 0, !s.layers[s.layer - 1].isTiles {
+                let old = s, r = try s.mergeDown()
+                #expect(s.layers.count == old.layers.count - 1)
+                // Compared as they are seen: with the strength multiplied in. Rounding in two steps may differ a little when half-clear dots lie on each other
+                if r.changed == 0 {
+                    var far = 0
+                    for f in s.times.indices { for (a, b) in zip(old.image(f), s.image(f)) { for z in [0, 8, 16] { far = max(far, abs(Int(a >> z & 255) * Int(a >> 24) - Int(b >> z & 255) * Int(b >> 24)) / 255) }; far = max(far, abs(Int(a >> 24) - Int(b >> 24))) } }
+                    #expect(far <= (k % 2 == 0 && k % 3 != 0 ? 0 : 3))
+                }
+            }
+        }
+    }
+    @Test func fewer() throws {
+        var d = Dice(32), s = random(&d, layers: 2, frames: 2)
+        let n = Set(s.uses().enumerated().compactMap { $0.offset > 0 && $0.element > 0 ? s.colours.list[$0.offset - 1].bits : nil }).count
+        let old = s.image(0)
+        try s.fewer(256)
+        #expect(s.colours.list.count == n && s.image(0) == old)
+        try s.fewer(3)
+        #expect(s.colours.list.count <= 3 && zip(old, s.image(0)).allSatisfy { ($0 >> 24 == 0) == ($1 >> 24 == 0) })
+    }
+    @Test func grounds() throws {
+        var d = Dice(22)
+        for _ in 0..<10 {
+            var s = random(&d, layers: 1, frames: 2)
+            s.go(layer: 1)
+            var a = s.draft(.tiles)
+            let n = UInt16(s.colours.list.count), p = Dot(d.int(0...s.width - 1), d.int(0...s.height - 1))
+            a.put(p.x, p.y, .value(n))
+            let t = try s.with(a, .tiles)
+            #expect(t.dots(1, 0)![p.x, p.y] == n && t.current.isTiles)
+            var b = s.draft(.map)
+            b.put(0, 0, .value(Place(1, .init(across: true)).raw))
+            #expect(try s.with(b, .map).cel![0, 0] == Place(1, .init(across: true)).raw)
+            s.go(layer: 0)
+            #expect(try s.with(s.draft(.dots), .dots).same(s))
+            s.choose((0..<s.count).map { $0 % 2 == 0 ? 1 : 0 }, .new)
+            var c = s; c.clearCel()
+            #expect((0..<s.count).allSatisfy { (c.cel?[$0 % s.width, $0 / s.width] ?? 0) == ($0 % 2 == 0 ? 0 : s.cel?[$0 % s.width, $0 / s.width] ?? 0) })
+        }
+    }
     @Test func cutAndBack() throws {
         var d = Dice(21)
         for turns in [false, true] { for _ in 0..<12 {

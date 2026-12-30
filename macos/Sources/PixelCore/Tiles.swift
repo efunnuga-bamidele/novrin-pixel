@@ -133,15 +133,16 @@ final class TileLook: @unchecked Sendable {
     static let shared = TileLook()
     private struct Entry { var set: UInt64, w: Int, h: Int, sheet: Sheet?, used: UInt64 }
     private let turn = NSLock()
-    private var all: [UInt64: Entry] = [:], clock: UInt64 = 0
+    private var all: [UInt64: Entry] = [:], clock: UInt64 = 0, last: Sheet?
 
     func sheet(_ map: Sheet?, _ s: TileSet?, _ w: Int, _ h: Int) -> Sheet? {
         guard let map, let s else { return nil }
-        let old = turn.withLock { () -> Entry? in clock += 1; all[map.id]?.used = clock; return all[map.id] }
+        let (old, near) = turn.withLock { () -> (Entry?, Sheet?) in clock += 1; all[map.id]?.used = clock; return (all[map.id], last) }
         if let old, old.set == s.id, old.w == w, old.h == h { return old.sheet }
         // Blocks that look the same stay the same, so only what changed is drawn again
-        let n = Sheet.make(w, h, s.dots(map, w, h), like: old?.sheet)
+        let n = Sheet.make(w, h, s.dots(map, w, h), like: old?.sheet ?? near.flatMap { $0.width == w && $0.height == h ? $0 : nil })
         turn.withLock {
+            last = n ?? last
             all[map.id] = Entry(set: s.id, w: w, h: h, sheet: n, used: clock)
             if all.count > 400 { let limit = all.values.map(\.used).sorted()[200]; all = all.filter { $0.value.used >= limit } }
         }

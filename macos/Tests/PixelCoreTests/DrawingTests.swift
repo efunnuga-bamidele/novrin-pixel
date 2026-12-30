@@ -89,6 +89,19 @@ import Testing
         s.move(to: Dot(3, 1))
         #expect(drawn(s.draft) == [Dot(1, 1), Dot(2, 1), Dot(3, 1), Dot(8, 1), Dot(7, 1), Dot(6, 1)])
     }
+    /// Thick lines are the same as a stamp at every dot.
+    @Test func tracing() {
+        var d = Dice(8)
+        for _ in 0..<300 {
+            let w = d.int(1...50), h = d.int(1...50), old = Sheet.make(w, h, cells(w * h, 5, &d)), t = Tip(d.chance(2) ? .square : .round, d.int(1...12))
+            let m = Mirrors(x2: d.chance(2) ? d.int(-5...100) : nil, y2: d.chance(2) ? d.int(-5...100) : nil), way = Shapes.line(Dot(d.int(-20...60), d.int(-20...60)), Dot(d.int(-20...60), d.int(-20...60)))
+            let ink: Ink = d.chance(2) ? .value(7) : .shade([1, 2, 3], by: 1)
+            var a = Draft(old, w, h), b = a
+            a.trace(way, t, ink, m)
+            for p in way { b.stamp(p, t, ink, m) }
+            #expect(a.cells == b.cells)
+        }
+    }
     @Test func shading() {
         let old: [UInt16] = [1, 2, 3, 4, 9]
         var s = Stroke(Draft(Sheet.make(5, 1, old), 5, 1), .one, .shade([1, 2, 3], by: 1), isClean: false, at: Dot(0, 0))

@@ -36,6 +36,8 @@ struct Counter {
         for v in dots { if v == last { run += 1 } else { put(last, run, &self); last = v; run = 1 } }
         put(last, run, &self)
     }
+    /// The same for a colour whose number is known already.
+    mutating func add(_ c: Colour, _ n: Int) { if n > 0, c.a > 0 { if exact[c.bits] == nil { order.append(c.bits) }; exact[c.bits, default: 0] += n } }
     var count: Int { order.count }
     /// All colours in the order in which they were first seen, when they fit into a palette.
     var palette: [Colour]? { !isOver && order.count <= Limits.colours ? order.map { Colour(bits: $0) } : nil }
@@ -132,5 +134,43 @@ struct Matcher {
             for (i, v) in d.enumerated() { if v != last || (hasDots && value != 0) { last = v; value = number(v, i % w, i / w) }; o[i] = value }
             n = d.count
         }
+    }
+}
+
+extension Sprite {
+    /// A palette of at most `n` colours for the whole sprite. Every dot gets the closest one.
+    public mutating func fewer(_ n: Int, _ stop: Flag? = nil) throws {
+        var c = Counter()
+        for (i, k) in uses().enumerated() where i > 0 && i <= colours.list.count { c.add(colours.list[i - 1], k) }
+        let list = c.reduced(to: min(max(n, 1), Limits.colours))
+        if !list.isEmpty { try take(Colours(colours.name, list), .closest, stop) }
+    }
+    /// The layer becomes one with the layer below. What is seen stays the same as long as the palette has room for the colours that arise.
+    @discardableResult public mutating func mergeDown(_ stop: Flag? = nil) throws -> (added: Int, changed: Int) {
+        guard layer > 0 else { throw Trouble("There is no layer below.") }
+        let a = layer, b = layer - 1
+        if layers[b].isTiles { throw Trouble("“\(layers[b].name)” is a tile layer. Make dots of it first.") }
+        var s = self, added = 0, changed = 0, last: (Sheet?, Sheet?, Sheet?)?
+        // Full colours only cover each other, and the numbers can stay
+        let isPlain = layers[a].strength == 100 && layers[b].strength == 100 && colours.list.allSatisfy { $0.a == 255 }
+        for f in times.indices {
+            if stop?.isSet == true { throw Trouble.stopped }
+            let top = dots(a, f), under = cels[b][f]
+            if let l = last, l.0 === top, l.1 === under { s.cels[b][f] = l.2; continue }
+            var r = under
+            if isPlain, let top { r = under.map { u in Sheet.make(width, height, zip(top.flat(), u.flat()).map { $0 == 0 ? $1 : $0 }, like: u) } ?? top }
+            else if !isPlain {
+                var t = self
+                t.layers[a].isVisible = true; t.layers[b].isVisible = true
+                let n = s.numbers(t.image(f, only: [a, b]))
+                added += n.added; changed += n.changed
+                r = Sheet.make(width, height, n.cells, like: under)
+            }
+            s.cels[b][f] = r; last = (top, under, r)
+        }
+        s.layers[b].strength = 100
+        s.layers.remove(at: a); s.cels.remove(at: a); s.layer = b
+        self = s
+        return (added, changed)
     }
 }

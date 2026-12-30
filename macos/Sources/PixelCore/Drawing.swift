@@ -97,6 +97,7 @@ public struct Draft: Sendable {
     }
     /// One dot with its mirrored ones.
     public mutating func put(_ x: Int, _ y: Int, _ ink: Ink, _ m: Mirrors = Mirrors()) {
+        if m == Mirrors() { if x >= 0, y >= 0, x < width, y < height { set(x, y, ink.result(old[y * width + x])) }; return }
         var all: [(Int, Int, UInt16)] = []
         places(x, y, m) { x, y, a, d in if x >= 0, y >= 0, x < width, y < height { all.append((x, y, lie(ink.result(old[y * width + x]), a, d))) } }
         for (x, y, v) in all { set(x, y, v) }
@@ -106,6 +107,25 @@ public struct Draft: Sendable {
         if t.isOne { return put(p.x, p.y, ink, m) }
         let x0 = p.x - t.width / 2, y0 = p.y - t.height / 2
         for y in 0..<t.height { for x in 0..<t.width { let c = t.cells[y * t.width + x]; if c != 0 { put(x0 + x, y0 + y, t.hasColours && ink != .value(0) ? .value(c) : ink, m) } } }
+    }
+    /// The form of the pencil along a whole way. The same as a stamp at each dot of it, but each dot of the canvas is worked out once.
+    public mutating func trace(_ way: [Dot], _ t: Tip, _ ink: Ink, _ m: Mirrors) {
+        if t.isOne || t.hasColours || isMap { for p in way { stamp(p, t, ink, m) }; return }
+        // The form as runs, row by row
+        var runs: [(y: Int, a: Int, b: Int)] = []
+        for y in 0..<t.height { var x = 0; while x < t.width { if t.cells[y * t.width + x] == 0 { x += 1; continue }; let a = x; while x < t.width, t.cells[y * t.width + x] != 0 { x += 1 }; runs.append((y, a, x)) } }
+        // Where runs begin and end; adding them up from the left gives how many cover a dot
+        let line = width + 1
+        var edge = [Int32](repeating: 0, count: line * height)
+        func add(_ y: Int, _ a: Int, _ b: Int) { let a = max(a, 0), b = min(b, width); if y >= 0, y < height, a < b { edge[y * line + a] += 1; edge[y * line + b] -= 1 } }
+        for p in way { let x0 = p.x - t.width / 2, y0 = p.y - t.height / 2; for r in runs {
+            let y = y0 + r.y, a = x0 + r.a, b = x0 + r.b
+            add(y, a, b)
+            if let k = m.x2 { add(y, k - b + 1, k - a + 1) }
+            if let k = m.y2 { add(k - y, a, b) }
+            if let k = m.x2, let l = m.y2 { add(l - y, k - b + 1, k - a + 1) }
+        } }
+        for y in 0..<height { var n: Int32 = 0; for x in 0..<width { n += edge[y * line + x]; if n > 0 { set(x, y, ink.result(old[y * width + x])) } } }
     }
     public mutating func fill(_ area: [UInt16], _ ink: Ink) {
         for y in 0..<height { for x in 0..<width where area[y * width + x] != 0 { set(x, y, ink.result(old[y * width + x])) } }
@@ -170,4 +190,43 @@ public struct Stroke: Sendable {
         return found
     }
     public mutating func takeFresh() -> Box { draft.takeFresh() }
+}
+
+// MARK: What a tool works on
+
+extension Sprite {
+    /// The dots of a layer, the map of a tile layer, or the tiles that are seen on it.
+    public enum Ground: Sendable { case dots, map, tiles }
+    public func draft(_ g: Ground) -> Draft {
+        g == .map ? Draft(cel, mapSize.w, mapSize.h, isMap: true) : Draft(dots(layer, frame), width, height, mask: choice)
+    }
+    /// The sprite with what was drawn.
+    public func with(_ d: Draft, _ g: Ground) throws -> Sprite {
+        var s = self
+        if g != .tiles { s.set(d.finished()); return s }
+        guard let t = tiles else { return s }
+        let (w, h) = mapSize, r = try t.absorb(cel?.flat() ?? Array(repeating: 0, count: w * h), w, d.old, d.cells, width, height, d.box)
+        s.tiles = r.set
+        s.set(Sheet.make(w, h, r.map, like: cel))
+        return s
+    }
+    /// The picture of this frame, empty.
+    public mutating func clearCel() {
+        guard let c = choice, !current.isTiles else { return set(nil) }
+        guard let s = cel else { return }
+        let m = c.flat()
+        set(Sheet.make(width, height, zip(s.flat(), m).map { $1 != 0 ? 0 : $0 }, like: s))
+    }
+    /// What is lost when this is added to a palette with no more room is never hidden: `closest` gives the numbers without changing the palette.
+    public func closest(_ dots: [UInt32]) -> (cells: [UInt16], changed: Int) {
+        var known: [UInt32: UInt16] = [0: 0], changed = 0
+        return (dots.map { v in
+            if v >> 24 == 0 { return 0 }
+            if let k = known[v] { return k }
+            let c = Colour(bits: v), n = colours.closest(c)
+            if colours[n] != c { changed += 1 }
+            known[v] = n
+            return n
+        }, changed)
+    }
 }

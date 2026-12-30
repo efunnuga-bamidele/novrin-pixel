@@ -84,6 +84,8 @@ public final class Canvas {
     public func box(of block: Int) -> Box { let a = Sheet.across(width), x = block % a * Block.side, y = block / a * Block.side; return Box(x, y, min(x + Block.side, width), min(y + Block.side, height)) }
 }
 extension Sprite {
+    /// The colours of a run of numbers.
+    public func bits(_ c: [UInt16]) -> [UInt32] { c.map { colours[$0].bits } }
     /// One frame, blended.
     public func image(_ f: Int, only: Set<Int>? = nil) -> [UInt32] { let c = Canvas(); c.show(self, frame: f, only: only); return c.dots }
     public func colour(at p: Dot, _ f: Int) -> Colour {

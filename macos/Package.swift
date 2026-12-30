@@ -10,7 +10,7 @@ let package = Package(
         .target(name: "PixelCore", swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]),
         .executableTarget(name: "NovrinPixel", dependencies: [
             "PixelCore", .product(name: "NovrinKit", package: "novrin-kit"), .product(name: "NovrinUI", package: "novrin-kit"),
-        ]),
+        ], swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]),
         .testTarget(name: "PixelCoreTests", dependencies: ["PixelCore"], swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]),
         .testTarget(name: "NovrinPixelTests", dependencies: ["NovrinPixel"]),
     ],
