@@ -214,7 +214,7 @@ struct FramePanel: View {
                 Sign(symbol: "plus.square.on.square", help: "New frame, a copy of this one (⌥⌘N)", size: 13, width: 30, height: 26) { actions.run(.copyFrame) }
                 Sign(symbol: "plus.square", help: "New empty frame", size: 13, width: 30, height: 26) { actions.run(.emptyFrame) }
                 Sign(symbol: "minus.square", help: "Take the chosen frames away", size: 13, width: 30, height: 26) { actions.run(.removeFrame) }.disabled(desk.frames.count >= s.times.count)
-                Button { desk.sheet = .time } label: { HStack(spacing: 5) { Image(systemName: "timer").font(.system(size: 11)); Text("\(s.times[s.frame]) ms").font(.system(size: 12, weight: .medium)).monospacedDigit() }.padding(.horizontal, 8).frame(height: 24).background(.white.opacity(0.1), in: .rect(cornerRadius: 7)).contentShape(Rectangle()) }
+                Button { desk.sheet = .time } label: { HStack(spacing: 5) { Image(systemName: "timer").font(.system(size: 11)); Text("\(s.times[s.frame]) ms").font(.system(size: 12, weight: .medium)).monospacedDigit().fixedSize() }.padding(.horizontal, 8).frame(height: 24).background(.white.opacity(0.1), in: .rect(cornerRadius: 7)).contentShape(Rectangle()) }
                     .buttonStyle(.plain).help("How long the chosen frames are seen").accessibilityLabel("Length of the frame, \(s.times[s.frame]) milliseconds")
                 Sign(symbol: "bookmark.fill", help: "Give the chosen frames a name, such as “walk”", size: 12, width: 28, height: 26) { actions.run(.addPart) }
                 Rule()
@@ -241,11 +241,12 @@ private struct Onions: View {
         let o = desk.drawer.content.onion
         HStack(spacing: 2) {
             Sign(symbol: "square.stack.3d.down.right.fill", help: "Onion skin: frames before and after shine through (⌥⌘O)", isOn: o.isOn, size: 13, width: 30, height: 26) { desk.setOnion { $0.isOn.toggle() } }
-            if o.isOn {
-                Pick("Frames before", o.before, (0...3).map { ("\($0) before", $0) }) { v in desk.setOnion { $0.before = v } }.frame(width: 84)
-                Pick("Frames after", o.after, (0...3).map { ("\($0) after", $0) }) { v in desk.setOnion { $0.after = v } }.frame(width: 76)
-                Tick(title: "Tinted", isOn: o.isTinted) { v in desk.setOnion { $0.isTinted = v } }
-            }
+            Menu {
+                Picker("Frames before", selection: Binding { o.before } set: { v in desk.setOnion { $0.before = v; $0.isOn = true } }) { ForEach(0...3, id: \.self) { Text("\($0) before").tag($0) } }.pickerStyle(.inline)
+                Picker("Frames after", selection: Binding { o.after } set: { v in desk.setOnion { $0.after = v; $0.isOn = true } }) { ForEach(0...3, id: \.self) { Text("\($0) after").tag($0) } }.pickerStyle(.inline)
+                Toggle("Tinted: before red, after blue", isOn: Binding { o.isTinted } set: { v in desk.setOnion { $0.isTinted = v } })
+            } label: { Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).frame(width: 18, height: 26).contentShape(Rectangle()) }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).help("How many frames shine through").accessibilityLabel("Onion skin settings")
         }
     }
 }

@@ -38,16 +38,17 @@ struct SheetView: View {
 }
 /// The title above, the two buttons below.
 private struct Page<Content: View>: View {
-    let title: String, yes: String, width: Double
+    let title: String, yes: String, width: Double, height: Double?
     var isPossible = true
     let act: () -> Void
     let content: Content
     @Environment(\.dismiss) private var dismiss
-    init(_ t: String, _ y: String, width: Double = 420, isPossible: Bool = true, act: @escaping () -> Void, @ViewBuilder content: () -> Content) { title = t; yes = y; self.width = width; self.isPossible = isPossible; self.act = act; self.content = content() }
+    init(_ t: String, _ y: String, width: Double = 420, height: Double? = nil, isPossible: Bool = true, act: @escaping () -> Void, @ViewBuilder content: () -> Content) { title = t; yes = y; self.width = width; self.height = height; self.isPossible = isPossible; self.act = act; self.content = content() }
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
             Text(title).font(.system(size: 22, weight: .light)).accessibilityAddTraits(.isHeader)
-            content
+            // Of one height, whatever is chosen: the buttons stay under the mouse
+            VStack(alignment: .leading, spacing: 15) { content }.frame(minHeight: height.map { CGFloat($0) }, alignment: .top)
             HStack { Button("Cancel") { dismiss() }.buttonStyle(.chip).keyboardShortcut(.cancelAction); Spacer(); Button(yes) { dismiss(); act() }.buttonStyle(.chip).keyboardShortcut(.defaultAction).disabled(!isPossible) }.padding(.top, 3)
         }
         .frame(width: width)
@@ -104,7 +105,7 @@ private struct SizeSheet: View {
     @State private var isEven = true
     var body: some View {
         let s = desk.sprite, b = box(s)
-        Page("Size of the canvas", how == .canvas ? "Change" : how == .larger ? "Enlarge" : "Make Smaller", width: 430, isPossible: how == .canvas ? width != s.width || height != s.height : how == .larger ? max(s.width, s.height) * factor <= Limits.side : s.width % factor == 0 && s.height % factor == 0) { act(b) } content: {
+        Page("Size of the canvas", how == .canvas ? "Change" : how == .larger ? "Enlarge" : "Make Smaller", width: 430, height: 150, isPossible: how == .canvas ? width != s.width || height != s.height : how == .larger ? max(s.width, s.height) * factor <= Limits.side : s.width % factor == 0 && s.height % factor == 0) { act(b) } content: {
             Choices(title: "How", all: [("Add or cut off", How.canvas), ("Enlarge", .larger), ("Make smaller", .smaller)], chosen: how, fills: true) { how = $0 }
             if how == .canvas {
                 HStack(spacing: 18) {
@@ -190,7 +191,7 @@ private struct PaletteSheet: View {
         } content: {
             Swatches(colours: colours.list)
             Choices(title: "How", all: [("Closest colours", Sprite.Swap.closest), ("Same places", .numbers)], chosen: how, fills: true) { how = $0 }
-            Words(how == .closest ? "Every dot gets the colour of the new palette that comes closest to its own. Dots of different colours may become the same." : "Colour 1 takes the place of colour 1, and so on. Good for other versions of the same sprite." + (less > 0 ? " The last \(less) of the present colours \(less == 1 ? "stays" : "stay") behind the new ones if \(less == 1 ? "it is" : "they are") used." : ""))
+            Words(how == .closest ? "Every dot gets the colour of the new palette that comes closest to its own. Dots of different colours may become the same." : "Colour 1 takes the place of colour 1, and so on. Good for other versions of the same sprite." + (less > 0 ? " This palette is shorter: it works only when the last \(less) of the present colours \(less == 1 ? "is" : "are") not used." : ""))
         }
     }
 }
@@ -256,7 +257,7 @@ private struct BringSheet: View {
     var body: some View {
         let l = picture.look, w = l.head.width, h = l.head.height, c = Cutting(width, height, edge: edge, gap: gap), k = c.count(w, h), many = k.across * k.down, isMany = l.colours > Limits.colours
         let isPossible = cuts || into == .tiles ? many > 0 : w <= Limits.side && h <= Limits.side
-        Page("Bring in “\(picture.name)”", "Bring In", width: 520, isPossible: isPossible) {
+        Page("Bring in “\(picture.name)”", "Bring In", width: 520, height: 300, isPossible: isPossible) {
             let r: Reduction? = switch paint { case .own: nil; case .new: Reduction(.new(n), hasDots: hasDots); case .sprite: Reduction(.these(desk.sprite.colours.list), hasDots: hasDots) }
             actions.bring(picture, cuts || into == .tiles ? c : nil, r, into == .new ? nil : into == .frames ? .frames : into == .layer ? .layer : .tiles)
         } content: {
@@ -296,11 +297,19 @@ private struct BringSheet: View {
 
 private struct ExportSheet: View {
     let desk: Desk, actions: Actions
-    @State private var o = Out()
+    @State private var o: Out
+    init(desk: Desk, actions: Actions) {
+        self.desk = desk; self.actions = actions
+        let s = desk.sprite
+        var o = Out()
+        if s.times.count > 1 { o.kind = .gif }
+        o.scale = [16, 12, 10, 8, 6, 5, 4, 3, 2].first { max(s.width, s.height) * $0 <= 512 } ?? 1
+        _o = State(initialValue: o)
+    }
     @State private var notes: [String] = []
     var body: some View {
         let s = desk.sprite, r = Reel(s, part: o.part), size = size(s)
-        Page("Export", "Export…", width: 500, isPossible: size.w <= Limits.outSide && size.h <= Limits.outSide && (o.kind != .icon || !icons(s).isEmpty)) { actions.export(o) } content: {
+        Page("Export", "Export…", width: 500, height: 236, isPossible: size.w <= Limits.outSide && size.h <= Limits.outSide && (o.kind != .icon || !icons(s).isEmpty)) { actions.export(o) } content: {
             Choices(title: "Kind", all: Out.Kind.allCases.map { ($0.rawValue, $0) }, chosen: o.kind, fills: true) { o.kind = $0 }
             Words(words)
             if o.kind != .icon { HStack(spacing: 10) {
@@ -322,7 +331,6 @@ private struct ExportSheet: View {
             ForEach(notes, id: \.self) { Words("⚠︎ " + $0) }
             if size.w > Limits.outSide || size.h > Limits.outSide { Words("⚠︎ At most \(Limits.outSide.formatted()) dots on a side are possible.") }
         }
-        .onAppear { if s.times.count > 1 { o.kind = .gif }; o.scale = max(1, [16, 12, 10, 8, 6, 5, 4, 3, 2, 1].first { max(s.width, s.height) * $0 <= 512 } ?? 1) }
         .task(id: "\(o.kind) \(o.part ?? -1)") {
             notes = []
             guard o.kind == .gif else { return }

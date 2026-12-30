@@ -14,9 +14,9 @@ typealias Lie = PixelCore.Place.Lie
 
 extension Palette { static let arcade = Palette(main: 0x2B7C8C, deep: 0x1E3C66, dark: 0x0A1424, bright: 0xBDF5DC) }
 extension Emblem {
-    /// A small star in large dots.
+    /// A heart in large dots.
     static let pixel = Emblem(light: 0xD5FFE6, middle: 0x2FB3A0, dark: 0x173F78, body: square, marks: [
-        .init("M108 48h24v24h24v24h36v24h-24v24h-12v36h-24v-12h-24v12h-24v-36h-12v-24h-24v-24h36v-24h24Z"),
-        .init("M96 108h12v24h-12Z M132 108h12v24h-12Z", opacity: 0.35),
+        .init("M75 68h36v18h-36Z M129 68h36v18h-36Z M57 86h126v18h-126Z M57 104h126v18h-126Z M75 122h90v18h-90Z M93 140h54v18h-54Z M111 158h18v18h-18Z"),
+        .init("M75 86h18v18h-18Z M147 122h18v18h-18Z M129 140h18v18h-18Z M111 158h18v18h-18Z", opacity: 0.35),
     ])
 }

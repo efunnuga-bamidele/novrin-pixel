@@ -70,7 +70,7 @@ private struct Mixer: View {
                 TextField("Colour number", text: $text).textFieldStyle(.plain).font(.system(size: 12, design: .monospaced)).focused($isTyping).padding(.horizontal, 7).frame(width: 84, height: 25)
                     .background(.white.opacity(0.13), in: .rect(cornerRadius: 7)).overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(isTyping && Colour(text: text) == nil ? .red : .white.opacity(isTyping ? 0.5 : 0.14)))
                     .onSubmit { take(); desk.canvas()?.focus() }.onChange(of: isTyping) { if !isTyping { take() } }.accessibilityLabel("Colour as six or eight digits")
-                Bar(title: "Full", value: Double(c.a) / 255, range: 1.0 / 255...1, unit: " %", factor: 100) { put(Colour(c.r, c.g, c.b, UInt8(max(1, ($0 * 255).rounded())))) }.help("Below 100 % the colour is half clear")
+                Bar(title: "Opacity", value: Double(c.a) / 255, range: 1.0 / 255...1, unit: " %", factor: 100) { put(Colour(c.r, c.g, c.b, UInt8(max(1, ($0 * 255).rounded())))) }.help("Below 100 % the colour is half clear")
             }
         }
         .onAppear { hue = h.h; text = c.hex }.onChange(of: c) { if !isTyping { text = c.hex }; if h.s > 0.004, h.b > 0.004 { hue = h.h } }

@@ -8,7 +8,7 @@ struct OptionBar: View {
     var body: some View {
         let d = desk.drawer, c = d.content, t = desk.tool, isMap = desk.sprite.current.isTiles && desk.placesTiles
         HStack(spacing: 8) {
-            Text(t.title).font(.system(size: 13, weight: .semibold)).lineLimit(1).fixedSize()
+            Text(t == .shade ? "Shade" : t == .move ? "Move" : t.title).font(.system(size: 13, weight: .semibold)).lineLimit(1).fixedSize()
             Rule()
             switch t {
             case .pencil, .line, .box, .ellipse:
@@ -17,7 +17,7 @@ struct OptionBar: View {
                 if t == .pencil, !isMap, c.form != .own, c.size == 1 { Tick(title: "Clean lines", isOn: c.isClean) { d.content.isClean = $0 }.help("Leaves out the corner dot where a thin line goes around a corner") }
                 if t == .box || t == .ellipse { Tick(title: "Filled", isOn: c.isFilled) { d.content.isFilled = $0 } }
             case .rubber: if !isMap { size(c.rubber, { d.content.rubber = $0 }) }
-            case .shade: Form(desk: desk, canOwn: false); size(c.size, { d.content.size = $0 }); Choices(title: "Shade", all: [("Forward", 1), ("Back", -1)], chosen: c.shade) { d.content.shade = $0 }; hint(desk.row == nil ? "Choose a row of colours with ⇧" : nil)
+            case .shade: Form(desk: desk, canOwn: false); size(c.size, { d.content.size = $0 }); Choices(title: "Shade", all: [("Forward", 1), ("Back", -1)], chosen: c.shade) { d.content.shade = $0 }; hint(desk.row == nil ? "⇧ marks a row" : nil)
             case .fill: joined; if !isMap { all }
             case .like: Joins(desk: desk); joined; all
             case .area, .lasso: Joins(desk: desk); hint(desk.sprite.choice == nil ? "⇧ adds, ⌥ takes away" : nil)
@@ -70,9 +70,9 @@ private struct Moving: View {
             Sign(symbol: "arrow.up.and.down.righttriangle.up.righttriangle.down", help: "Mirror top and bottom", size: 12, width: 28, height: 26) { desk.turnPiece(.down) }
             Rule()
             Pick("Size", f.scale, Array(1...8).map { ("× \($0)", $0) } + (f.scale > 8 ? [("× \(f.scale)", f.scale)] : [])) { v in var g = f; g.scale = v; desk.pull(g) }.frame(width: 60)
-            Bar(title: "Turn", value: f.angle > 180 ? f.angle - 360 : f.angle, range: -180...180, unit: "°", width: 130) { v in var g = f; g.angle = (v + 360).truncatingRemainder(dividingBy: 360); desk.pull(g) }
-            Button("Lay Down") { desk.endMoving() }.buttonStyle(.chip).help("Lays it down where it is (↩)")
-            Button("Cancel") { desk.cancelMoving() }.buttonStyle(.chip).help("Puts it back (Esc)")
+            Bar(title: "Turn", value: f.angle > 180 ? f.angle - 360 : f.angle, range: -180...180, unit: "°", width: 104) { v in var g = f; g.angle = (v + 360).truncatingRemainder(dividingBy: 360); desk.pull(g) }
+            Button("Lay Down") { desk.endMoving() }.buttonStyle(.chip).fixedSize().help("Lays it down where it is (↩)")
+            Button("Cancel") { desk.cancelMoving() }.buttonStyle(.chip).fixedSize().help("Puts it back (Esc)")
         } else { Text(desk.sprite.current.isTiles ? "Pieces of a tile layer cannot be moved yet" : "There is nothing here to move").font(.system(size: 12)).foregroundStyle(Tone.secondary) }
     }
 }

@@ -40,7 +40,7 @@ final class PreviewView: NSView {
         place(); tick()
     }
     private func subject() -> Sprite {
-        let s = desk.sprite
+        let s = desk.laid?.sprite ?? desk.sprite
         guard repeats, s.current.isTiles, let t = s.tiles, !t.tiles.isEmpty else { return s }
         let one = Sprite(t.width, t.height, s.colours)
         return one.laying(Piece(t.width, t.height, t.look(Place(desk.tile, desk.lies))), Piece.Form(at: Dot(0, 0), Piece(t.width, t.height, t.look(Place(desk.tile)))), chooses: false).sprite
@@ -116,7 +116,7 @@ enum Preview {
 struct PreviewPanel: View {
     let desk: Desk
     var body: some View {
-        let c = desk.drawer.content, s = desk.sprite
+        let c = desk.drawer.content, s = desk.sprite, form = desk.form.map { "\($0)".hashValue } ?? 0
         VStack(spacing: 6) {
             HStack(spacing: 2) {
                 Heading("Preview")
@@ -125,7 +125,7 @@ struct PreviewPanel: View {
                 Sign(symbol: "square.grid.3x3.fill", help: "Repeat on all sides", isOn: c.previewRepeats, size: 12, width: 28, height: 24) { desk.drawer.content.previewRepeats.toggle() }
                 Pick("Size of the preview", c.preview, [1, 2, 3, 4, 6, 8].map { ("× \($0)", $0) }) { desk.drawer.content.preview = $0 }.frame(width: 58)
             }
-            PreviewFrame(desk: desk, mark: [desk.editor.version, s.layer, s.frame, c.preview, c.previewPlays ? 1 : 0, c.previewRepeats ? 1 : 0, desk.tile, desk.lies.hashValue])
+            PreviewFrame(desk: desk, mark: [desk.editor.version, s.layer, s.frame, c.preview, c.previewPlays ? 1 : 0, c.previewRepeats ? 1 : 0, desk.tile, desk.lies.hashValue, form])
                 .frame(maxWidth: .infinity, minHeight: 60, maxHeight: .infinity).background(Checker()).clipShape(.rect(cornerRadius: 8))
         }
         .padding(9).modifier(Beside())
