@@ -236,6 +236,14 @@ import PixelCore
             await h.key(51, "\u{8}"); say("cleared", h.count(3) == 8)
             await h.key(2, "d", .command); await h.tool(.lasso); await h.pull([Dot(12, 13), Dot(20, 13), Dot(20, 22), Dot(12, 22), Dot(12, 13)]); say("the lasso", d.sprite.choice != nil); await h.menu("Make a Brush of What Is Chosen", app); say("an own brush", d.drawer.own != nil && d.drawer.content.form == .own)
             await h.key(2, "d", .command); await h.tool(.pencil); let n = h.count(3); await h.click(Dot(24, 5)); say("draws with it", h.count(3) == n + 8)
+            // The way to the real screen, read back from the card
+            c.isShown = true; c.drawsAlways = true; w.window.alphaValue = 0.02; d.screen.wantsProof = true
+            await rest(0.3); await h.click(Dot(27, 27)); await rest(0.1)
+            say("the canvas is drawn by itself after a stroke", d.screen.draws > 0 && !d.screen.proof.isEmpty)
+            say("and shows the same dots as the pictures", d.screen.proof.count == Int(c.camera.width * c.camera.height) && c.proves(d.screen.proof))
+            let seen = d.screen.proof, count = d.screen.draws; await h.undo(); await rest(0.1); say("also after undo", d.screen.proof != seen && c.proves(d.screen.proof))
+            await rest(0.3); let still = d.screen.draws; await rest(0.5); say("nothing is drawn at rest", still > count && d.screen.draws == still)
+            d.screen.wantsProof = false; c.isShown = false; w.window.alphaValue = 0
             // Whole sprite
             await fresh(24, 16); await h.click(Dot(0, 0)); await h.menu("Turn Right", app); say("the sprite is turned", d.sprite.width == 16 && d.sprite.height == 24 && h.at(15, 0) == 3)
             await h.menu("Size of the Canvas…", app); _ = await h.sheet(true); await h.push("How: Enlarge"); await h.push("Enlarge"); _ = await h.sheet(false); say("twice as large", d.sprite.width == 32 && h.count(3) == 4)
@@ -384,6 +392,9 @@ import PixelCore
         let w = await open(app, folder.appendingPathComponent("data")), d = w.desk, h = Hands(w: w), c = w.canvas
         // Really drawn on the screen's way, but not seen
         c.isShown = true
+        // macOS draws nothing of a window that is quite clear
+        w.window.alphaValue = 0.02
+        c.refresh()
         func ms(_ t: Duration) -> String { String(format: "%.1f ms", Double(t.components.attoseconds) / 1e15 + Double(t.components.seconds) * 1000) }
         func memory() -> String { var i = task_vm_info_data_t(), n = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / 4); _ = withUnsafeMutablePointer(to: &i) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &n) } }; return "\(i.phys_footprint >> 20) MB" }
         func used() -> Double { var x = rusage(); getrusage(RUSAGE_SELF, &x); return Double(x.ru_utime.tv_sec + x.ru_stime.tv_sec) + Double(x.ru_utime.tv_usec + x.ru_stime.tv_usec) / 1e6 }
@@ -415,6 +426,7 @@ import PixelCore
                 await rest(0.4)
                 let m = Dot(512, 512), far = near ? 60.0 : 400
                 var gaps: [Duration] = [], last = clock.now, k = 0
+                let drawn = d.screen.draws
                 h.event(.leftMouseDown, h.spot(m))
                 let start = clock.now
                 while k < 400 {
@@ -426,7 +438,7 @@ import PixelCore
                 }
                 t = clock.now; h.event(.leftMouseUp, h.spot(m)); let up = clock.now - t
                 gaps.sort()
-                print("     \(name)\(near ? " near" : ""): time between two moments (wanted 5), half", ms(gaps[200]) + ", 99 of 100", ms(gaps[396]) + ", worst", ms(gaps.last!) + "; button up", ms(up))
+                print("     \(name)\(near ? " near" : ""): time between two moments (wanted 5), half", ms(gaps[200]) + ", 99 of 100", ms(gaps[396]) + ", worst", ms(gaps.last!) + "; button up", ms(up) + ";", d.screen.draws - drawn, "pictures in 2 seconds")
                 if gaps[396] > .milliseconds(34) { say("drawing keeps up", false) }
             }
         }
@@ -436,7 +448,8 @@ import PixelCore
         await time("another frame") { d.go(frame: 140) }
         await time("fill") { d.tool = .fill; h.event(.leftMouseDown, h.spot(Dot(5, 5))); h.event(.leftMouseUp, h.spot(Dot(5, 5))) }
         await time("changing a palette colour") { d.set(colour: 5, Colour(200, 30, 60)) }
-        d.tool = .move; await time("free turning of a piece") { if var f = d.form { f.angle = 17; d.pull(f) } }; d.cancelMoving()
+        await rest(0.1); say("the canvas is really drawn", d.screen.draws > 100)
+        d.tool = .move; await time("free turning of a piece") { if var f = d.form { f.angle = 17; d.pull(f) } }; d.cancelMoving(); d.change("x") { $0.chooseAll() }; d.lift(); await time("free turning of the whole canvas") { if var f = d.form { f.angle = 17; d.pull(f) } }; d.cancelMoving(); d.undo()
         await time("turning all") { d.work("Turn", "") { try $0.turn(.right, $1) }; await h.done() }; d.undo()
         await rest(0.5); await expect("copy", within: 60) { !d.keeper.isDirty }
         let u = folder.appendingPathComponent("Large.npixel"); await time("saving, read back") { _ = await d.save(to: u, replacing: true) }

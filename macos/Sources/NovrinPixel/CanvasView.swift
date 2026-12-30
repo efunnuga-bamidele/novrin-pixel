@@ -42,7 +42,7 @@ final class CanvasView: NSView {
 
     override func makeBackingLayer() -> CALayer {
         let l = CAMetalLayer()
-        l.device = MTLCreateSystemDefaultDevice(); l.pixelFormat = Screen.format; l.framebufferOnly = true; l.isOpaque = true
+        l.device = MTLCreateSystemDefaultDevice(); l.pixelFormat = Screen.format; l.framebufferOnly = !Screen.canProve; l.isOpaque = true
         // The numbers of the colours go to the screen as sRGB, as they do in the files
         l.colorspace = Screen.space
         return l
@@ -53,13 +53,35 @@ final class CanvasView: NSView {
         let c = desk.drawer.content, t = desk.sprite.tiles
         return Screen.Style(ground: desk.isDark ? 0.17 : 0.62, showsDots: c.showsDots, tile: c.showsTiles ? t.map { ($0.width, $0.height) } : nil, isRepeated: desk.isRepeated, backing: backing)
     }
-    override func updateLayer() {
-        guard isShown, desk.page == .work, let l = layer as? CAMetalLayer, bounds.width >= 1, bounds.height >= 1 else { return }
-        let size = CGSize(width: (bounds.width * backing).rounded(), height: (bounds.height * backing).rounded())
-        if l.drawableSize != size { l.drawableSize = size; l.contentsScale = backing }
-        if !desk.screen.draw(l, camera, style) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.004) { [weak self] in self?.needsDisplay = true } }
+    private var isWaiting = false
+    /// Draws once at the end of this moment, however often it is asked. Not through `needsDisplay`: macOS does not ask a view for a Metal layer that it brought itself.
+    func refresh() {
+        if !isShown { overlay.needsDisplay = true; return }
+        guard !isWaiting else { return }
+        isWaiting = true
+        RunLoop.main.perform(inModes: [.common]) { [weak self] in MainActor.assumeIsolated { self?.isWaiting = false; self?.drawNow() } }
     }
-    func refresh() { needsDisplay = true; if !isShown { overlay.needsDisplay = true } }
+    private func drawNow() {
+        // Nobody sees it: the last picture is drawn when somebody does
+        guard isShown, desk.page == .work, let l = layer as? CAMetalLayer, bounds.width >= 1, bounds.height >= 1, isSeen else { return }
+        let size = CGSize(width: (bounds.width * backing).rounded(), height: (bounds.height * backing).rounded())
+        if l.drawableSize != size { l.drawableSize = size }
+        if l.contentsScale != backing { l.contentsScale = backing }
+        if !desk.screen.draw(l, camera, style) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.004) { [weak self] in self?.refresh() } }
+    }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        if let window { NotificationCenter.default.addObserver(self, selector: #selector(seen), name: NSWindow.didChangeOcclusionStateNotification, object: window) }
+        refresh()
+    }
+    @objc private func seen() { refresh() }
+    /// Tests draw also when another window lies above.
+    var drawsAlways = false
+    private var isSeen: Bool { drawsAlways || window?.occlusionState.contains(.visible) == true }
+    #if DEBUG
+    func proves(_ p: [UInt32]) -> Bool { desk.screen.dots(camera, style).map { zip($0, p).allSatisfy { $0 | 255 << 24 == $1 | 255 << 24 } } == true }
+    #endif
     func image() -> CGImage? { desk.screen.image(camera, style) }
     func followLook() { refresh() }
 
@@ -80,7 +102,7 @@ final class CanvasView: NSView {
         c.hold(desk.sprite.width, desk.sprite.height)
         camera = c
         if desk.zoom != c.scale / backing { desk.zoom = c.scale / backing }
-        needsDisplay = true; overlay.needsDisplay = true
+        refresh(); overlay.needsDisplay = true
     }
     func fit() { var c = camera; c.fit(desk.sprite.width, desk.sprite.height); look(c); wantsFit = true }
     func zoom(_ by: Int) { zoom(to: Camera.step(camera.scale, by)) }

@@ -22,7 +22,8 @@ These come before every feature. When a rule and a feature disagree, the feature
 A sprite has **one palette** of 1 to 256 colours. Each colour is red, green, blue and strength (1 to 255). A dot is a number: 0 is clear, n is colour n of the palette. When a palette colour is changed, every dot with its number changes. There are no dots outside the palette.
 
 - Taking a colour out of the palette asks when dots use it, and gives them the closest of the others. Sorting and moving colours renumbers the dots, so the picture stays the same.
-- Another palette can be put in two ways: the dots keep their numbers (the picture takes other colours), or they get the closest colour.
+- Another palette can be put in two ways: the dots keep their numbers (the picture takes other colours; refused when the palette is too short for the numbers in use), or they get the closest colour.
+- **Fewer colours**: a new palette of the wished size is made of what is drawn, and every dot gets the closest colour.
 - **Colour row**: neighbouring colours in the palette, chosen with ⇧. Shading and gradients walk along it.
 - Ready palettes are made for this app. Files: `.gpl` (GIMP), `.pal` (JASC text; the Microsoft form can be read too), `.hex`. These formats have no strength; the app says so when a palette has half-clear colours.
 - **Reducing** a picture with more than 256 colours: to a new palette of 2 to 256 colours (median cut, then moved to the middle of its dots, measured in OKLab), or to the palette of the sprite, plain or with ordered dots. A colour that is in the palette exactly is always kept.
@@ -62,7 +63,9 @@ One table: layers are rows, frames are columns. Each layer has a name, an eye, a
 
 **Parts** are named runs of frames such as “walk”; they loop forward, backward, or both ways (1 2 3 2, without showing the ends twice). They may overlap. They grow and shrink when frames are added or taken out.
 
-**Onion skin**: up to three frames before and after, weaker with distance, reddish and bluish or in their own colours. **Preview**: beside the canvas, at one screen point for each dot or larger, plays while drawing. ↩ plays on the canvas itself. A frame is shown for its time; when the Mac is too slow, frames are left out instead of playing slower.
+**Onion skin**: up to three frames before and after, weaker with distance, reddish and bluish or in their own colours; a small menu beside its button sets this. **Preview**: beside the canvas, at one screen point for each dot or larger, plays while drawing. ↩ plays on the canvas itself. A frame is shown for its time; when the Mac is too slow, frames are left out instead of playing slower.
+
+**Merging** a layer with the one below keeps what is seen. Colours that come from half-clear dots are added to the palette while there is room; after that the closest ones are taken, with a word. Both layers must be visible.
 
 Layers are blended with whole numbers: a colour that is not half clear covers exactly; a half-clear one on nothing stays exactly as it is.
 
@@ -124,7 +127,27 @@ Tools at the left, settings of the tool above the canvas, colours, tiles and pre
 
 The canvas is drawn by Metal from one texture. Enlarged dots are always whole numbers of screen dots, so they have sharp edges and the same size. Only blocks whose content changed are blended again. At rest nothing runs.
 
+The canvas asks for its drawing itself, once at the end of each moment in which something changed, and not while nobody sees the window. AppKit's own way (`needsDisplay` and `updateLayer`) is not used: macOS does not call it for a view that brings its own Metal layer. The self-test reads the picture back that went to the screen and compares it.
+
 **One sprite at a time**, as in Novrin Paint: what is not in a file stays in the app until it is saved or deleted on the first page. Leaving a sprite never asks.
+
+## Measured
+
+On a MacBook Pro with M1 Max, with 1,024 × 1,024 dots, 20 layers and 200 frames, a quarter of every picture filled with busy dots, drawn with 200 mouse moves in a second, while other work ran on the Mac:
+
+| | |
+|---|---|
+| pictures while drawing, pencil or rubber, 1 or 64 dots wide | 120 in a second, as many as the screen can show |
+| from one mouse move to the next (5 ms wanted) | half within 5 ms, 99 of 100 within 15 ms, worst 17 ms |
+| a step when the button goes up; undo; another frame | 3 ms; 1 ms; 2 ms |
+| fill; a palette colour changed | 13 ms; 2 ms |
+| free turning, each step | 23 ms |
+| turning all 4,000 pictures | 1.8 s, beside the window |
+| saving 320 MB and reading it back; opening | 6.7 s; 1.9 s, beside the window |
+| memory | 1.8 GB; up to 4.8 GB with a turned copy in the undo steps and while saving |
+| playing at 30 frames in a second | 30 shown, half of one processor core |
+
+A sprite of 96 × 64 dots with 5 layers and 12 frames: playing takes 4 % of one core. At rest: 0 to 0.2 %.
 
 ## Parts of the program
 

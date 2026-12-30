@@ -44,6 +44,14 @@ final class Screen {
     private var onion: (any MTLTexture)?, choice: (any MTLTexture)?, chosen: UInt64?, hasChoice = false, skin: [UInt32]?
     /// How often something was drawn, for tests.
     private(set) var draws = 0
+    #if DEBUG
+    /// Tests read back what went to the screen.
+    static let canProve = ProcessInfo.processInfo.environment["NOVRIN_SELFTEST"] != nil
+    var wantsProof = false
+    private(set) var proof: [UInt32] = []
+    #else
+    static let canProve = false
+    #endif
 
     private static let source = """
     #include <metal_stdlib>
@@ -172,14 +180,27 @@ final class Screen {
         guard let d = l.nextDrawable(), let b = queue.makeCommandBuffer() else { free.signal(); return false }
         fill()
         encode(b, d.texture, c, s)
+        #if DEBUG
+        let w = d.texture.width, h = d.texture.height, row = (w * 4 + 255) / 256 * 256
+        let back = wantsProof ? device.makeBuffer(length: row * h, options: .storageModeShared) : nil
+        if let back, let e = b.makeBlitCommandEncoder() { e.copy(from: d.texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(), sourceSize: MTLSize(width: w, height: h, depth: 1), to: back, destinationOffset: 0, destinationBytesPerRow: row, destinationBytesPerImage: row * h); e.endEncoding() }
+        #endif
         b.present(d)
         b.addCompletedHandler { [free] _ in free.signal() }
         b.commit()
+        #if DEBUG
+        if let back { b.waitUntilCompleted(); proof = (0..<h).flatMap { y in Array(UnsafeBufferPointer(start: back.contents().advanced(by: y * row).assumingMemoryBound(to: UInt32.self), count: w)) } }
+        #endif
         draws += 1
         return true
     }
     /// The same as a picture, for windows that nobody sees, and to measure the whole way of a dot.
     func image(_ c: Camera, _ s: Style) -> CGImage? {
+        guard var p = dots(c, s) else { return nil }
+        for i in p.indices { let v = p[i]; p[i] = (v >> 16 & 255) | (v & 0xFF00) | (v & 255) << 16 | 255 << 24 }
+        return Self.picture(p, Int(c.width), Int(c.height))
+    }
+    func dots(_ c: Camera, _ s: Style) -> [UInt32]? {
         let w = Int(c.width), h = Int(c.height)
         guard w > 0, h > 0, !ring.isEmpty else { return nil }
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Self.format, width: w, height: h, mipmapped: false)
@@ -191,8 +212,7 @@ final class Screen {
         draws += 1
         var p = [UInt32](repeating: 0, count: w * h)
         t.getBytes(&p, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
-        for i in p.indices { let v = p[i]; p[i] = (v >> 16 & 255) | (v & 0xFF00) | (v & 255) << 16 | 255 << 24 }
-        return Self.picture(p, w, h)
+        return p
     }
     static let space = CGColorSpace(name: CGColorSpace.sRGB)!
     nonisolated static func picture(_ dots: [UInt32], _ w: Int, _ h: Int) -> CGImage? {
