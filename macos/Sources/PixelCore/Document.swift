@@ -257,6 +257,11 @@ public enum SpriteFile {
         let r = try l.sprite(anywhere: false)
         return (r.sprite, stamp, l.missing)
     }
+    /// A sprite that is damaged or from a newer version is never replaced, also not when the save panel has asked.
+    public static func mayReplace(_ u: URL) throws {
+        guard u.pathExtension.lowercased() == ending, Stamp(u) != nil else { return }
+        do { _ = try open(u) } catch let e as Trouble where e.kind == .newer { throw Trouble("There is a sprite from a newer version with this name. Choose another name.") } catch let e as Trouble where e.kind == .damaged { throw Trouble("There is a damaged sprite with this name, and something may still be read from it. Choose another name.") } catch {}
+    }
     @discardableResult public static func save(_ s: Sprite, to u: URL, _ rule: Disk.Rule, stop: Flag? = nil, progress: @escaping (Double) -> Void = { _ in }) throws -> Stamp {
         try Disk.save(to: u, rule, { try Recorder($0).add(s, nil, stop: stop) { progress($0 * 0.6) } }) { half in
             // What is on the disk now, compared dot by dot
@@ -284,7 +289,8 @@ public final class WorkCopy: @unchecked Sendable {
         lock = try Disk.open(f.appendingPathComponent("lock").path, O_RDWR | O_CREAT, mode: 0o600)
         guard flock(lock, LOCK_EX | LOCK_NB) == 0 else { close(lock); lock = -1; throw Trouble("It is open in another copy of the app.") }
     }
-    deinit { if file >= 0 { close(file) }; if lock >= 0 { close(lock) } }
+    deinit { if file >= 0 { close(file) }; // Let go by word: a helper that is just being started holds a second hand on it for a moment
+        if lock >= 0 { flock(lock, LOCK_UN); close(lock) } }
 
     public static func new(in works: URL) throws -> WorkCopy {
         try FileManager.default.createDirectory(at: works, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -340,7 +346,7 @@ public final class WorkCopy: @unchecked Sendable {
         return all.compactMap { f -> About? in
             guard UUID(uuidString: f.lastPathComponent) != nil, let s = Stamp(f.appendingPathComponent(name)) else { return nil }
             let l = Darwin.open(f.appendingPathComponent("lock").path, O_RDWR | O_CLOEXEC)
-            if l >= 0 { defer { close(l) }; guard flock(l, LOCK_EX | LOCK_NB) == 0 else { return nil } }
+            if l >= 0 { defer { flock(l, LOCK_UN); close(l) }; guard flock(l, LOCK_EX | LOCK_NB) == 0 else { return nil } }
             let n = (try? Data(contentsOf: f.appendingPathComponent("about"))).flatMap { try? JSONDecoder().decode(Note.self, from: $0) }
             return About(folder: f, origin: n?.origin, width: n?.width ?? 0, height: n?.height ?? 0, frames: n?.frames ?? 0, date: Date(timeIntervalSince1970: Double(s.seconds)))
         }.sorted { $0.date > $1.date }

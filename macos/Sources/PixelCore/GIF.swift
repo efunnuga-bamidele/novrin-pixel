@@ -127,10 +127,10 @@ public enum GIF {
         }
         return x1 > x0 ? Box(x0, y0, x1, y1) : Box(0, 0, 1, 1)
     }
-    /// Hundredths of a second for each frame, so that the sum stays right. At least two.
+    /// Hundredths of a second for each frame, so that the sum stays right. Shorter ones than two become two; the others keep their own length.
     public static func times(_ t: [Int]) -> [Int] {
         var sum = 0, given = 0
-        return t.map { sum += $0; let n = max(2, (sum + 5) / 10 - given); given += n; return n }
+        return t.map { sum += max(20, $0); let n = (sum + 5) / 10 - given; given += n; return n }
     }
 
     static func pack(_ d: [UInt8], _ size: Int) -> Data {

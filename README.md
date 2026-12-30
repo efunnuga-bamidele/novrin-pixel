@@ -90,4 +90,4 @@ For trying things out, in a debug build only:
 | `NOVRIN_DATA=<folder>` | keeps everything there |
 | `NOVRIN_DEMO=1` | shows an invented sprite in a folder of its own |
 | `NOVRIN_SNAPSHOT=<file>` | draws the window into files and quits; `NOVRIN_SCENE` names the scenes in `Demo.swift`, `NOVRIN_SIZE` is `1440x900` or `smallest`, `NOVRIN_LOOK` is `light` or `dark` |
-| `NOVRIN_SELFTEST=<empty folder>` | drives the app with an invented mouse, keys, menus and buttons, and ends with code 0 when all was right. `NOVRIN_PART` 1 to 5 runs only that part; `NOVRIN_MEASURE=1` measures the speed instead |
+| `NOVRIN_SELFTEST=<empty folder>` | drives the app with an invented mouse, keys, menus and buttons, and ends with code 0 when all was right. `NOVRIN_PART` 1 to 6 runs only that part; `NOVRIN_MEASURE=1` measures the speed instead |

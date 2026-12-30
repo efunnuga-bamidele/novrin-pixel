@@ -225,6 +225,8 @@ struct Maker {
             #expect(abs(g.reduce(0, +) * 10 - t.reduce(0, +)) <= 5 && zip(t, g).allSatisfy { abs($0 - $1 * 10) <= 10 })
         }
         #expect(GIF.times([33, 33, 33]) == [3, 4, 3] && GIF.times([10, 10]) == [2, 2] && GIF.times([100]) == [10])
+        // A long frame does not pay for short ones before it
+        #expect(GIF.times(Array(repeating: 10, count: 50) + [1_000]) == Array(repeating: 2, count: 50) + [100])
     }
     @Test func half() throws {
         var s = Sprite(2, 1, Colours("", [Colour(9, 8, 7, 127), Colour(9, 8, 7, 128)]))

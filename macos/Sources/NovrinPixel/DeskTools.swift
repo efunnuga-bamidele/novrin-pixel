@@ -252,11 +252,11 @@ extension Desk {
         let r = l.isNew || f != l.start ? laid ?? l.base.laying(l.piece, f, chooses: l.chooses) : nil
         dropPiece()
         guard let r else { return }
-        if r.outside > 0 { say("\(r.outside.formatted()) dot\(r.outside == 1 ? "" : "s") outside the canvas \(r.outside == 1 ? "was" : "were") cut off. Undo brings \(r.outside == 1 ? "it" : "them") back.", long: true) }
+        if r.outside > 0 { say("\(r.outside.formatted()) dot\(r.outside == 1 ? "" : "s") outside the canvas \(r.outside == 1 ? "was" : "were") cut off. Undo brings \(r.outside == 1 ? "it" : "them") back.", long: true, stays: true) }
         // Laying it down must not take it up again at once
         let t = tool
         if t == .move { isLaying = true }
-        commit(l.name, r.sprite)
+        commit(l.name, r.sprite, always: true)
         isLaying = false
     }
     func cancelMoving() { guard lifted != nil else { return }; dropPiece(); show(); if tool == .move { tool = .pencil } }
@@ -293,6 +293,8 @@ extension Desk {
         guard mayWork(), pull == nil else { return }
         if sprite.current.isTiles { return say("Pieces cannot be put on a tile layer yet. Choose a layer of dots.") }
         if sprite.current.isLocked { return say("“\(sprite.current.name)” is locked.") }
+        // Before anything is read from the sprite: the piece in the hand belongs to it
+        leaveMoving()
         if let d = b.data(forType: Self.kind), d.count < 1 << 24, let c = try? PropertyListDecoder().decode(Clip.self, from: d), let p = Piece(c) {
             if c.colours == sprite.colours.list { return place(p, Dot(c.x, c.y), sprite, "") }
             // Another palette: by colour
@@ -300,27 +302,31 @@ extension Desk {
             let r = s.numbers(p.dots(Colours("", c.colours)))
             return place(Piece(p.width, p.height, zip(p.cells, r.cells).map { $0 == Piece.none ? $0 : $1 }), Dot(c.x, c.y), s, Self.words(r.added, r.changed))
         }
-        guard let d = b.data(forType: .png) else { return say("There is no piece or PNG picture to put in.") }
+        guard let d = b.data(forType: .png) else { if tool == .move { lift() }; return say("There is no piece or PNG picture to put in.") }
         // From another program: read by the helper like a file from a stranger
+        guard aside == nil else { return say("Wait until the last file is ready.") }
         let flag = Flag()
         begin("Reading the picture…", flag)
         let mine = copy, s = sprite
         Task {
             defer { end() }
             do {
+                let k = try await apart { try ReaderHost().look(d, stop: flag).look }
+                if k.colours > Limits.colours, !agree("Put it in with fewer colours?", "This picture has more than \(Limits.colours) colours. A sprite has room for \(Limits.colours), so its colours will change.", "Put It In") { return }
                 let r = try await apart { () -> (Piece, Sprite, Int, Int) in
-                    let host = ReaderHost(), k = try host.look(d, stop: flag).look
+                    let host = ReaderHost()
                     let t = try host.take(d, reduction: k.colours > Limits.colours ? Reduction(.new(Limits.colours)) : nil, size: (k.head.width, k.head.height), stop: flag).sprite("")
                     var q = s
                     let n = q.numbers(t.image(0))
                     return (Piece(t.width, t.height, n.cells), q, n.added, n.changed)
                 }
                 guard copy === mine, mayWork(), !sprite.current.isTiles else { return }
+                leaveMoving()
                 var q = sprite
                 // The palette may have changed meanwhile
                 if q.colours != s.colours { return say("The palette was changed meanwhile. Put it in again.") }
                 q.colours = r.1.colours
-                place(r.0, Dot((q.width - r.0.width) / 2, (q.height - r.0.height) / 2), q, Self.words(r.2, r.3))
+                place(r.0, Dot((q.width - r.0.width) / 2, (q.height - r.0.height) / 2), q, ([Self.words(r.2, r.3)] + k.head.notes).filter { !$0.isEmpty }.joined(separator: " "))
             } catch { say(Self.words(error), long: true) }
         }
     }

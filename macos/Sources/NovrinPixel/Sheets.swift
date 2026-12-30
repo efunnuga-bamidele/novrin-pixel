@@ -103,9 +103,11 @@ private struct SizeSheet: View {
     @State private var y = 1
     @State private var factor = 2
     @State private var isEven = true
+    /// What is drawn, once it is known.
+    @State private var drawn: Box?
     var body: some View {
         let s = desk.sprite, b = box(s)
-        Page("Size of the canvas", how == .canvas ? "Change" : how == .larger ? "Enlarge" : "Make Smaller", width: 430, height: 150, isPossible: how == .canvas ? width != s.width || height != s.height : how == .larger ? max(s.width, s.height) * factor <= Limits.side : s.width % factor == 0 && s.height % factor == 0) { act(b) } content: {
+        Page("Size of the canvas", how == .canvas ? "Change" : how == .larger ? "Enlarge" : "Make Smaller", width: 430, height: 150, isPossible: how == .canvas ? (width != s.width || height != s.height) && (drawn != nil || width >= s.width && height >= s.height) : how == .larger ? max(s.width, s.height) * factor <= Limits.side : s.width % factor == 0 && s.height % factor == 0) { act(b) } content: {
             Choices(title: "How", all: [("Add or cut off", How.canvas), ("Enlarge", .larger), ("Make smaller", .smaller)], chosen: how, fills: true) { how = $0 }
             if how == .canvas {
                 HStack(spacing: 18) {
@@ -116,17 +118,18 @@ private struct SizeSheet: View {
                     } } } }
                     Words("The picture stays here, and room is added or cut off around it.")
                 }
-                if cuts(s, b) { Words("⚠︎ Some of what is drawn lies outside the new canvas and will be cut off. Undo brings it back.") }
+                if cuts(s, b) { Words(drawn == nil ? "Looking at all frames…" : "⚠︎ Some of what is drawn lies outside the new canvas and will be cut off. Undo brings it back.") }
             } else {
                 HStack(spacing: 12) { Pick("Factor", factor, [2, 3, 4, 5, 6, 8, 10, 16].map { ("\($0) times", $0) }) { factor = $0 }.frame(width: 110); Text(verbatim: "\(s.width) × \(s.height)  →  " + (how == .larger ? "\(s.width * factor) × \(s.height * factor)" : s.width % factor == 0 && s.height % factor == 0 ? "\(s.width / factor) × \(s.height / factor)" : "not possible")).font(.system(size: 13)).monospacedDigit() }
                 Words(how == .larger ? "Every dot becomes a block of \(factor) × \(factor) dots. Nothing is blurred." : isEven ? "Every block of \(factor) × \(factor) dots has one colour: nothing gets lost." : "One dot of each block of \(factor) × \(factor) stays. Finer dots get lost; Undo brings them back.")
             }
         }
         .onAppear { width = s.width; height = s.height }
+        .task { if let b = try? await apart({ s.drawn }) { drawn = b } }
         .task(id: "\(how) \(factor)") { guard how == .smaller else { return }; let k = factor; if let e = try? await apart({ s.isEven(k) }), !Task.isCancelled { isEven = e } }
     }
     private func box(_ s: Sprite) -> Box { let x0 = (s.width - width) * x / 2, y0 = (s.height - height) * y / 2; return Box(x0, y0, x0 + width, y0 + height) }
-    private func cuts(_ s: Sprite, _ b: Box) -> Bool { guard width < s.width || height < s.height else { return false }; let d = s.drawn; return !d.isEmpty && (d.x0 < b.x0 || d.y0 < b.y0 || d.x1 > b.x1 || d.y1 > b.y1) }
+    private func cuts(_ s: Sprite, _ b: Box) -> Bool { guard width < s.width || height < s.height else { return false }; guard let d = drawn else { return true }; return !d.isEmpty && (d.x0 < b.x0 || d.y0 < b.y0 || d.x1 > b.x1 || d.y1 > b.y1) }
     private func act(_ b: Box) { let k = factor; switch how {
     case .canvas: desk.work("Change the Canvas", "Working…") { try $0.cut(to: b, $1) }
     case .larger: desk.work("Enlarge", "Enlarging…") { try $0.grow(k, $1) }
@@ -281,6 +284,7 @@ private struct BringSheet: View {
             } else { Tick(title: "Fewer colours", isOn: paint == .new) { paint = $0 ? .new : .own } }
             if paint == .new { Bar(title: "At most", value: Double(n), range: 2...256, unit: " colours", curve: 2) { n = Int($0) } }
             if paint != .own { Tick(title: "Dots between neighbouring colours", isOn: hasDots) { hasDots = $0 } }
+            if l.isAnimation, l.times.contains(where: { !Limits.times.contains($0) }) { Words("⚠︎ A frame lasts from \(Limits.times.lowerBound) to \(Limits.times.upperBound.formatted()) ms here. Shorter and longer ones are changed to that.") }
             if isMany { Words("A sprite has at most 256 colours, so the colours of this picture will change.") }
         }
         .onAppear {
@@ -307,9 +311,11 @@ private struct ExportSheet: View {
         _o = State(initialValue: o)
     }
     @State private var notes: [String] = []
+    /// The kind and part for which the notes are.
+    @State private var known = ""
     var body: some View {
         let s = desk.sprite, r = Reel(s, part: o.part), size = size(s)
-        Page("Export", "Export…", width: 500, height: 236, isPossible: size.w <= Limits.outSide && size.h <= Limits.outSide && (o.kind != .icon || !icons(s).isEmpty)) { actions.export(o) } content: {
+        Page("Export", "Export…", width: 500, height: 236, isPossible: (o.kind != .gif || known == "\(o.part ?? -1)") && size.w <= Limits.outSide && size.h <= Limits.outSide && (o.kind != .icon || !icons(s).isEmpty)) { actions.export(o) } content: {
             Choices(title: "Kind", all: Out.Kind.allCases.map { ($0.rawValue, $0) }, chosen: o.kind, fills: true) { o.kind = $0 }
             Words(words)
             if o.kind != .icon { HStack(spacing: 10) {
@@ -328,14 +334,15 @@ private struct ExportSheet: View {
                 }
             }
             if o.kind == .icon { let i = icons(s); Words(i.isEmpty ? "⚠︎ This canvas fits none of the sizes. A square of 16, 32, 64, 128, 256, 512 or 1,024 dots fits best." : "Sizes: " + i.map { $0.1 }.joined(separator: ", ") + ".") }
+            if o.kind == .gif, known != "\(o.part ?? -1)" { Words("Looking at all frames…") }
             ForEach(notes, id: \.self) { Words("⚠︎ " + $0) }
             if size.w > Limits.outSide || size.h > Limits.outSide { Words("⚠︎ At most \(Limits.outSide.formatted()) dots on a side are possible.") }
         }
         .task(id: "\(o.kind) \(o.part ?? -1)") {
-            notes = []
+            notes = []; known = ""
             guard o.kind == .gif else { return }
-            let f = Flag()
-            await withTaskCancellationHandler { if let n = try? await apart({ try Export.gifNotes(s, r, stop: f) }), !Task.isCancelled { notes = n } } onCancel: { f.set() }
+            let f = Flag(), part = "\(o.part ?? -1)"
+            await withTaskCancellationHandler { let n = (try? await apart({ try Export.gifNotes(s, r, stop: f) })) ?? ["It could not be found out what GIF changes here."]; if !Task.isCancelled { notes = n; known = part } } onCancel: { f.set() }
         }
     }
     private func icons(_ s: Sprite) -> [(Int, String)] { Export.icons.compactMap { n in switch Export.fit(s.width, s.height, n) { case .none: nil; case .exact: (n, "\(n)"); case .rim: (n, "\(n) with a clear rim"); case .average: (n, "\(n) made smaller, softly") } } }

@@ -106,12 +106,17 @@ extension Desk {
         if change("Add Colour", { $0.colours.list.append(c) }) { first = UInt16(sprite.colours.list.count) }
     }
     func removeColour() {
-        let n = Int(first), k = sprite.uses()[n]
+        let n = Int(first)
         guard n > 0, sprite.colours.list.count > 1 else { return }
-        if k > 0, !agree("Take a colour out that is used?", "\(k.formatted()) dot\(k == 1 ? " has" : "s have") this colour and will get the closest of the others. Undo brings it back.", "Take It Out") { return }
-        work("Remove Colour", "Working…") { try $0.removeColours(n - 1...n - 1, $1) }
+        count({ $0.uses()[n] }) { [self] k in
+            if k > 0, !agree("Take a colour out that is used?", "\(k.formatted()) dot\(k == 1 ? " has" : "s have") this colour and will get the closest of the others. Undo brings it back.", "Take It Out") { return }
+            work("Remove Colour", "Working…") { try $0.removeColours(n - 1...n - 1, $1) }
+        }
     }
     func steps(_ n: Int) {
+        // A piece in the hand may bring new colours
+        guard mayWork() else { return }
+        leaveMoving()
         let a = sprite.colours[first], b = sprite.colours[second], i = Int(first)
         let between = Colours.steps(a, b, n + 2).dropFirst().dropLast(), count = sprite.colours.list.count
         guard count + n <= Limits.colours else { return say("There is room for \(Limits.colours - count) more colours.") }
@@ -122,8 +127,9 @@ extension Desk {
         work("Steps Between", "Working…", done: { [self] in if $0 { second = to } }) { [o] in $0.colours.list += between; try $0.orderColours(o, $1) }
     }
     enum Sorting: String, CaseIterable { case light = "From Dark to Light", hue = "By Hue", use = "By Use" }
-    func sort(_ w: Sorting) {
-        let c = sprite.colours.list, u = w == .use ? sprite.uses() : [], key: (Int) -> Double = { i in
+    func sort(_ w: Sorting) { if w == .use { count({ $0.uses() }) { [self] in sort(w, $0) } } else if mayWork() { leaveMoving(); sort(w, []) } }
+    private func sort(_ w: Sorting, _ u: [Int]) {
+        let c = sprite.colours.list, key: (Int) -> Double = { i in
             let h = c[i].hsb, l = Double(c[i].lab.x)
             return switch w { case .light: l; case .hue: h.s < 0.08 ? l : 10 + (h.h * 12).rounded() * 10 + l; case .use: -Double(u[i + 1]) }
         }
@@ -132,11 +138,13 @@ extension Desk {
         work("Sort Colours", "Sorting…", done: { [self] in if $0 { first = UInt16(a); second = UInt16(b); row = nil } }) { try $0.orderColours(o, $1) }
     }
     func removeUnused() {
-        let u = sprite.uses(), n = sprite.colours.list.count, free = (1...n).filter { u[$0] == 0 }
-        guard !free.isEmpty else { return say("Every colour is used.") }
-        let gone = free.count == n ? Array(free.dropFirst()) : free
-        guard !gone.isEmpty else { return }
-        work("Remove Unused Colours", "Working…", done: { [self] in if $0 { say("\(gone.count) colour\(gone.count == 1 ? "" : "s") taken out.") } }) { s, stop in for i in gone.reversed() { try s.removeColours(i - 1...i - 1, stop) } }
+        count({ $0.uses() }) { [self] u in
+            let n = sprite.colours.list.count, free = (1...n).filter { u[$0] == 0 }
+            guard !free.isEmpty else { return say("Every colour is used.") }
+            let gone = free.count == n ? Array(free.dropFirst()) : free
+            guard !gone.isEmpty else { return }
+            work("Remove Unused Colours", "Working…", done: { [self] in if $0 { say("\(gone.count) colour\(gone.count == 1 ? "" : "s") taken out.") } }) { s, stop in for i in gone.reversed() { try s.removeColours(i - 1...i - 1, stop) } }
+        }
     }
 }
 private struct PaletteMenu: View {

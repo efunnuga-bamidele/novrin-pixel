@@ -4,7 +4,7 @@ import NovrinKit
 import PixelCore
 
 /// `NOVRIN_SELFTEST=<empty folder>` drives the app with invented sprites through its own mouse, keys, menus and buttons.
-/// Nothing is shown and the user's files are not touched. Exit code 0 when everything was right. `NOVRIN_PART` 1 to 5 runs one part.
+/// Nothing is shown and the user's files are not touched. Exit code 0 when everything was right. `NOVRIN_PART` 1 to 6 runs one part.
 /// With `NOVRIN_MEASURE` it measures the speed instead.
 @MainActor enum SelfTest {
     private static var bad = 0, checks = 0
@@ -190,6 +190,7 @@ import PixelCore
         if runs(3) { await writing() }
         if runs(4) { await safety() }
         if runs(5) { await narrow() }
+        if runs(6) { await together() }
         say("nothing is asked for that was not wanted", answers.isEmpty && files.isEmpty)
         c.pasteboard.releaseGlobally()
 
@@ -370,6 +371,47 @@ import PixelCore
                 x.window.close()
             }
             c.focus()
+        }
+        /// Things that are done while a piece is in the hand, a file is gone, or the memory is full.
+        func together() async {
+            // Two pieces, one after the other
+            await fresh(); await h.pull([Dot(2, 2), Dot(4, 2)]); await h.tool(.area); await h.pull([Dot(1, 1), Dot(6, 3)]); c.copy(nil); await h.done()
+            c.paste(nil); await h.done(); await h.pull([Dot(3, 2), Dot(3, 12)]); c.paste(nil); await h.done(); await h.pull([Dot(3, 2), Dot(3, 22)]); await h.key(36, "\r")
+            say("two pieces put in one after the other are both there", h.at(3, 2) == 3 && h.at(3, 12) == 3 && h.at(3, 22) == 3)
+            // A piece with new colours, then the palette is changed
+            let clip = Sprite(2, 1, Colours("", [Colour(1, 2, 3), Colour(250, 1, 2)])).laying(Piece(2, 1, [1, 2]), Piece.Form(at: Dot(0, 0), Piece(2, 1, [1, 2])), chooses: false).sprite
+            c.pasteboard.clearContents(); c.pasteboard.setData(try! Export.png(clip, 0, scale: 1), forType: .png)
+            func colours() -> [Colour] { Array(Set((0..<32 * 32).map { d.sprite.colour(at: Dot($0 % 32, $0 / 32), 0) })).filter { $0.a > 0 } }
+            await fresh(); await h.click(Dot(0, 0)); c.paste(nil); await h.done(); let n = d.laid?.sprite.colours.list.count
+            d.sort(.hue); await h.done(); say("sorting with a piece in the hand", d.sprite.colours.list.count == n && colours().contains(Colour(250, 1, 2)) && colours().count == 3)
+            c.paste(nil); await h.done(); d.first = 1; d.second = 3; d.steps(2); await h.done(); say("steps with a piece in the hand", d.sprite.colours.list.count == n! + 2 && colours().contains(Colour(1, 2, 3)))
+            await fresh(); await h.click(Dot(0, 0)); c.paste(nil); await h.done(); d.removeUnused(); await h.done(); say("the colours of a piece in the hand are used", d.sprite.colours.list.count == 3 && colours().contains(Colour(250, 1, 2)) && colours().contains(Colour(1, 2, 3)))
+            await fresh(); await h.click(Dot(0, 0)); c.paste(nil); await h.done(); d.first = 3; let q = asked.count; answers = [second]; d.removeColour(); await h.done(); say("taking out a used colour asks", asked.count == q + 1 && d.sprite.colours[3] == Colours.ready[0][3]); answers = []
+            // The choice goes with the piece
+            await fresh(); await h.pull([Dot(2, 2), Dot(4, 2)]); await h.tool(.area); await h.pull([Dot(2, 2), Dot(4, 4)]); await h.tool(.move); await h.pull([Dot(3, 3), Dot(13, 13)]); await h.menu("Cut to What Is Chosen", app); say("cut to the piece where it lies now", d.sprite.width == 3 && h.count(3) == 3)
+            // Cut off dots are still told after saving
+            let out = folder.appendingPathComponent("more"); try! FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+            func f(_ n: String) -> URL { out.appendingPathComponent(n) }
+            await fresh(); await h.pull([Dot(2, 2), Dot(8, 2)]); await h.tool(.move); await h.pull([Dot(5, 2), Dot(0, 2)]); files = [f("Cut.npixel")]; _ = await d.save(); say("dots that are cut off are told also after saving", d.said.contains("cut off") && d.said.contains("Saved."))
+            // A file that disappears, and one that is something else now
+            for gone in [true, false] {
+                await fresh(); await h.click(Dot(gone ? 7 : 8, 7)); let u = f("Gone \(gone).npixel"); files = [u]; _ = await d.save(); let mine = d.copy!.folder.lastPathComponent, was = d.sprite
+                if gone { try! FileManager.default.removeItem(at: u) } else { try! SpriteFile.save(Sprite(3, 3, Colours.ready[1]), to: u, .replacing) }
+                d.toStart(); await expect(gone ? "a sprite whose file is gone stays in the app" : "and one whose file has other contents") { d.page == .start && d.lefts.contains { $0.id == mine } }
+                if let l = d.lefts.first(where: { $0.id == mine }) { await d.reopen(l); say("with every dot", same(d.sprite, was)) }
+            }
+            // Nothing is drawn, but there is work in it
+            await fresh(); d.change("x") { try $0.addLayer(); $0.change(layer: 1) { $0.name = "Plan" } }; await h.menu("Forget the Undo Steps", app); let plan = d.copy!.folder.lastPathComponent; d.toStart(); await expect("layers without dots are kept too") { d.lefts.contains { $0.id == plan } }
+            await d.new(Sprite(9, 9, Colours.ready[0])); let blank = d.copy!.folder.lastPathComponent; d.toStart(); await expect("the first page") { d.page == .start }; await rest(0.3); say("a new sprite without anything is not", !d.lefts.contains { $0.id == blank })
+            // A name that a newer sprite has
+            await fresh(); await h.click(Dot(1, 1)); try! SpriteFile.save(d.sprite, to: f("New.npixel"), .fresh); var newer = try! Data(contentsOf: f("New.npixel")); newer[12] = 9; try! newer.write(to: f("New.npixel")); asked = []; answers = [second]; files = [f("New.npixel")]; _ = await d.save(); say("a sprite from a newer version is never replaced", asked.count == 1 && (try! Data(contentsOf: f("New.npixel"))) == newer && d.origin == nil); answers = []; files = []
+            // The memory is full
+            await fresh(); await h.click(Dot(1, 1)); c.paste(nil); await h.done(); d.most = 0; await h.key(36, "\r"); say("a piece is laid down also when the memory is full", colours().contains(Colour(250, 1, 2)))
+            say("more is refused", !d.change("x") { try $0.addFrame() } && d.said.contains("memory")); await h.menu("Cut to What Is Drawn", app); say("less is possible", d.sprite.width < 32); d.most = Limits.memory
+            // Locked
+            await fresh(); await h.click(Dot(1, 1)); d.change("x") { try $0.addLayer(); $0.change(layer: 0) { $0.isLocked = true } }; await h.menu("Merge with the Layer Below", app); say("nothing is merged into a locked layer", d.sprite.layers.count == 2 && d.said.contains("locked"))
+            // A stroke that is still going on
+            await fresh(); await h.pull([Dot(3, 3), Dot(9, 3)], up: false); let half = d.copy!.folder.lastPathComponent; d.toStart(); await expect("left in the middle of a stroke") { d.page == .start }; await expect("it waits") { d.lefts.contains { $0.id == half } }; if let l = d.lefts.first(where: { $0.id == half }) { await d.reopen(l) }; say("the stroke is kept", h.count(3) == 7)
         }
         func narrow() async {
             await d.new(Demo.walker()); await h.done()

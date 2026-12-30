@@ -10,8 +10,8 @@ These come before every feature. When a rule and a feature disagree, the feature
 
 1. **A crash loses at most a few seconds.** Everything that changes is written into a working copy in the app's own folder two seconds after the last change, and at least every five seconds while work goes on. After a crash the app opens it again by itself.
 2. **Saving writes a new file beside the old one, reads it back completely, compares every dot, and only then swaps them**, in one step.
-3. **A file that is damaged or from a newer version is never overwritten.** What can still be read of a damaged one is offered as a new sprite without a file. The number of lost parts is kept with it, also after a restart, and saving it over any existing file asks once more.
-4. **A file that something else has changed since it was opened or saved is not overwritten without a yes.** The app compares file number, size and time before each save.
+3. **A file that is damaged or from a newer version is never overwritten**, also not when its name is chosen in the save panel. What can still be read of a damaged one is offered as a new sprite without a file. The number of lost parts is kept with it, also after a restart, and saving it over any existing file asks once more.
+4. **A file that something else has changed since it was opened or saved is not overwritten without a yes.** The app compares file number, size and time before each save. When the file is gone or has other contents, the safety copy stays also after leaving the sprite.
 5. **No colour and no dot changes without a word.** Colours are numbers from 0 to 255 and are passed on exactly as they are; nothing is colour managed on the way in or out. Where a format cannot hold something (GIF has no half-clear colours and counts in hundredths of a second; a picture has more than 256 colours), the app says what will change before it does it.
 6. **Files from strangers have limits on size and on work.** PNG and GIF are read by a helper that macOS locks in.
 7. **Nothing hangs the window.** What takes longer than a moment runs beside it and can be stopped.
@@ -39,7 +39,7 @@ So undo, saving and exporting beside the work cannot mix two states, and a step 
 
 **Undo** keeps whole sprites. There is no number of steps at which it ends; only when everything together takes more than a quarter of the Mac's memory are the oldest steps forgotten, down to the last 100. It is forgotten when the sprite is closed. Changes to the same thing right after each other (a slider that is pulled) are one step.
 
-**Limits**: canvas 1 to 1,024 dots on a side; up to 100 layers, 2,000 frames, and 20,000 pictures (layers × frames); names up to 100 letters. When the dots take more than half of the Mac's memory, nothing more can be added, and the app says so.
+**Limits**: canvas 1 to 1,024 dots on a side; up to 100 layers, 2,000 frames, and 20,000 pictures (layers × frames); names up to 100 letters. When the dots take more than half of the Mac's memory, nothing more can be added, and the app says so; making the sprite smaller always works, and a piece in the hand can always be laid down.
 
 ## Tools
 
@@ -53,7 +53,7 @@ While a tool is pulled, the picture shows the real result, worked out from the s
 - **Shading**: each dot moves one step along the colour row, once in each pull. Dots of other colours stay.
 - **Eyedropper**, also with ⌥ while drawing. **Mirrors**: left and right, top and bottom, both; the axis can be moved by half dots.
 - **Choosing**: box, lasso, colour (joined or everywhere); new, added, taken away. All tools keep to it.
-- **Move**: takes what is chosen, or the whole picture. The piece can be moved, turned by quarters, mirrored, made larger by whole numbers and turned freely. It is always worked out from the piece as it was taken, so many small changes do not wear it out. Clear dots of the piece do not cover. When it is laid down, dots outside the canvas are cut off, with a word.
+- **Move**: takes what is chosen, or the whole picture. The piece can be moved, turned by quarters, mirrored, made larger by whole numbers and turned freely. It is always worked out from the piece as it was taken, so many small changes do not wear it out. Clear dots of the piece do not cover. Whatever else is begun lays it down first. When it is laid down, dots outside the canvas are cut off, with a word.
 - **Free turning** keeps the colours of the palette: the piece is enlarged with rounded steps (Scale2x, two or three times), turned, and one dot of each group is taken. Quarter turns are exact.
 - **Whole sprite**: canvas size, cut to the chosen area or to what is drawn, mirror, quarter turns, larger and smaller by whole numbers. Smaller keeps one dot of each group; the app says before when that loses something.
 
@@ -65,7 +65,7 @@ One table: layers are rows, frames are columns. Each layer has a name, an eye, a
 
 **Onion skin**: up to three frames before and after, weaker with distance, reddish and bluish or in their own colours; a small menu beside its button sets this. **Preview**: beside the canvas, at one screen point for each dot or larger, plays while drawing. ↩ plays on the canvas itself. A frame is shown for its time; when the Mac is too slow, frames are left out instead of playing slower.
 
-**Merging** a layer with the one below keeps what is seen. Colours that come from half-clear dots are added to the palette while there is room; after that the closest ones are taken, with a word. Both layers must be visible.
+**Merging** a layer with the one below keeps what is seen. Colours that come from half-clear dots are added to the palette while there is room; after that the closest ones are taken, with a word. Both layers must be visible and not locked.
 
 Layers are blended with whole numbers: a colour that is not half clear covers exactly; a half-clear one on nothing stays exactly as it is.
 
@@ -115,7 +115,7 @@ Every size is a whole-number multiple. A file is written beside, read back, and 
 
 - **PNG** of a frame. With up to 256 colours it is a PNG with a palette, otherwise with 32 bits. It carries the mark “sRGB” and no personal data.
 - **APNG**: times in milliseconds, exact. Each frame replaces the changed box completely.
-- **GIF**: 256 colours for each frame, one of them clear. Without clear dots each frame draws the changed box over the one before; with clear dots each frame is removed before the next one. Times are rounded so that the whole length stays right within half a hundredth of a second; at least 20 ms, because viewers slow down what is faster.
+- **GIF**: 256 colours for each frame, one of them clear. Without clear dots each frame draws the changed box over the one before; with clear dots each frame is removed before the next one. Times are rounded so that the whole length stays right within half a hundredth of a second. Frames shorter than 20 ms become 20 ms, because viewers slow down what is faster; the others keep their length. The sheet says what changes before anything can be written.
 - **Sprite sheet** with a JSON description (places, times, parts) in the form that many game tools read. In one row, one column, a grid, or one row for each part; with edge and gap. Up to 16,384 dots on a side.
 - **Single frames** as numbered PNGs in a new folder.
 - **App icon**: PNGs of 16 to 1,024 dots and an `.icns` in a new folder. Whole-number sizes are exact; when a size is no whole multiple, the picture stands in the middle with a clear rim; a smaller size takes the average of each group, and only when it fits exactly. The sheet names which is which.
@@ -155,6 +155,7 @@ A sprite of 96 × 64 dots with 5 layers and 12 frames: playing takes 4 % of one 
 
 ## Later
 
+- When a safety copy itself is damaged, going back to the state before the last one instead of leaving holes.
 - Aseprite files: its format is published, but there were no files here to test a reader with, so the app does not claim it.
 - Moving pieces on tile layers, several tile sets, tile rules that choose borders by themselves.
 - Moving a piece through several frames at once. Groups of layers, blend modes, text.

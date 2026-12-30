@@ -91,12 +91,16 @@ enum Tool: String, CaseIterable {
 
     // MARK: Words
 
-    func say(_ t: String, long: Bool = false) {
+    func say(_ words: String, long: Bool = false, stays: Bool = false) {
+        // What was lost must not disappear behind “Saved.”
+        if stays { kept = (words, .now + 20) } else if words.isEmpty || kept.until < .now { kept = ("", .distantPast) }
+        let t = kept.words.isEmpty || stays ? words : kept.words + " " + words, long = long || !kept.words.isEmpty
         said = t
         saying?.cancel()
         guard !t.isEmpty else { return }
         saying = Task { [weak self] in try? await Task.sleep(for: .seconds(long ? 20 : 5)); if !Task.isCancelled { self?.said = "" } }
     }
+    @ObservationIgnored private var kept = (words: "", until: Date.distantPast)
     func tell(_ title: String, _ text: String) { let a = NSAlert(); a.messageText = title; a.informativeText = text; _ = ask(a) }
     static func words(_ e: any Error) -> String { (e as? Trouble)?.text ?? e.localizedDescription }
     /// One question with a yes. The yes says what happens.
@@ -146,8 +150,7 @@ enum Tool: String, CaseIterable {
         leaveMoving()
         var s = sprite
         do { try body(&s) } catch { say(Self.words(error), long: true); return false }
-        commit(name, s, key: key)
-        return true
+        return commit(name, s, key: key)
     }
     /// A change that may take long. It runs beside the window and can be stopped; nothing else is changed meanwhile.
     func work(_ name: String, _ label: String, done: @escaping (Bool) -> Void = { _ in }, _ body: @escaping @Sendable (inout Sprite, Flag) throws -> Void) {
@@ -162,9 +165,22 @@ enum Tool: String, CaseIterable {
             slow.cancel(); isWorking = false; stop = nil; busy = nil
             guard copy === mine else { return done(false) }
             switch r {
-            case .success(let q): commit(name, q); done(true)
+            case .success(let q): done(commit(name, q))
             case .failure(let e): if (e as? Trouble)?.kind != .stopped { say(Self.words(e), long: true) } else { say("Stopped. Nothing was changed.") }; done(false)
             }
+        }
+    }
+    /// Counts something in the sprite beside the window, then goes on with it here. Nothing can be changed meanwhile.
+    func count<T: Sendable>(_ body: @escaping @Sendable (Sprite) -> T, then: @escaping (T) -> Void) {
+        guard mayWork() else { return }
+        leaveMoving(); stopPlaying()
+        let s = sprite, mine = copy
+        isWorking = true
+        let slow = Task { [weak self] in try? await Task.sleep(for: .milliseconds(250)); if !Task.isCancelled { self?.busy = "Counting…" } }
+        Task {
+            let r = try? await apart { body(s) }
+            slow.cancel(); isWorking = false; busy = nil
+            if let r, copy === mine { then(r) }
         }
     }
     /// Another layer, frame or choice of what to see: no step.
@@ -180,20 +196,24 @@ enum Tool: String, CaseIterable {
         if !keeps { chosenFrames = nil }
         set { $0.go(layer: layer, frame: frame) }
     }
-    func commit(_ name: String, _ s: Sprite, key: String? = nil) {
-        guard !isFull(s) else { return }
+    /// `always`: a piece from the hand is laid down also when the memory is full, so that it is not lost.
+    @discardableResult func commit(_ name: String, _ s: Sprite, key: String? = nil, always: Bool = false) -> Bool {
+        guard always || !isFull(s) else { return false }
         let old = sprite
         editor.commit(name, s, key: key)
         if old.width != s.width || old.height != s.height { mirrors = Mirrors(x2: mirrors.x2.map { _ in s.width - 1 }, y2: mirrors.y2.map { _ in s.height - 1 }); canvas()?.sizeChanged() }
         after()
+        return true
     }
     /// Nothing more goes in when there is too little memory; what is there stays.
     private func isFull(_ s: Sprite) -> Bool {
-        guard Block.living > most else { return false }
+        guard Block.living > most, Self.weight(s) >= Self.weight(sprite) else { return false }
         show()
         say("There is not enough memory for more. Forget the undo steps (menu Edit), or make the sprite smaller.", long: true)
         return true
     }
+    /// Less than before is always possible, otherwise there would be no way out.
+    private static func weight(_ s: Sprite) -> Int { s.width * s.height * s.cels.reduce(0) { $0 + $1.reduce(0) { $0 + ($1 == nil ? 0 : 1) } } }
     @ObservationIgnored var most = Limits.memory
     /// Goes up with everything that belongs into the file.
     @ObservationIgnored private(set) var changes = 0
@@ -214,7 +234,11 @@ enum Tool: String, CaseIterable {
     /// A piece in the hand is not a step yet, but a crash must not lose it.
     func keepPiece() { let s = laid?.sprite ?? sprite; keeper.changed(Work(sprite: s, origin: origin.map { var o = $0; if laid != nil { o.isChanged = true }; return o })) }
     func undo() { step { $0.undo() } }
-    func redo() { step { $0.redo() } }
+    func redo() {
+        // A piece in the hand is newer than everything that could come back
+        if lifted != nil, form != lifted?.start || lifted?.isNew == true { return say("Lay the piece down first (↩).") }
+        step { $0.redo() }
+    }
     private func step(_ f: (inout Editor) -> Bool) {
         guard mayWork(), pull == nil else { return }
         if lifted != nil, form != lifted?.start || lifted?.isNew == true { return cancelMoving() }
@@ -263,7 +287,7 @@ enum Tool: String, CaseIterable {
         copy = c
         editor = Editor(w.sprite)
         origin = w.origin
-        isOutdated = false
+        isOutdated = false; isBlank = false
         keeper.open(c)
         page = .work
         lifted = nil; form = nil; laid = nil; pull = nil; chosenFrames = nil; row = nil; mirrors = Mirrors(); isRepeated = false
@@ -275,9 +299,11 @@ enum Tool: String, CaseIterable {
         keeper.changed(w)
         show(); showOnion()
     }
+    /// A new sprite in which nothing was done yet.
+    @ObservationIgnored private var isBlank = false
     func new(_ s: Sprite) async {
         guard !isOpening, leave() else { return }
-        do { place(try WorkCopy.new(in: works), Work(sprite: s, origin: nil)) } catch { tell("A new sprite could not be made.", Self.words(error)) }
+        do { place(try WorkCopy.new(in: works), Work(sprite: s, origin: nil)); isBlank = s.cels.allSatisfy { $0.allSatisfy { $0 == nil } }; changes = 0 } catch { tell("A new sprite could not be made.", Self.words(error)) }
     }
     /// The sprite that was open when the app was quit, or when it stopped by itself.
     func start() async {
@@ -359,7 +385,7 @@ enum Tool: String, CaseIterable {
     func readAgain() async {
         guard let o = origin else { return }
         let u = URL(fileURLWithPath: o.path)
-        guard FileManager.default.fileExists(atPath: u.path) else { return tell("“\(u.lastPathComponent)” is not there any more.", "It was moved or deleted. The sprite is still here; save it as another file.") }
+        guard FileManager.default.fileExists(atPath: u.path) else { return tell("“\(u.lastPathComponent)” is not there any more.", "It was moved or deleted. The sprite is still here, and stays in the app when you leave it; save it as another file.") }
         if o.isChanged, !agree("Read the file again?", "The sprite here has changes that are not in the file. They stay in the app, on the first page.", "Read It Again") { return }
         await open(u, again: true)
     }
@@ -384,7 +410,7 @@ enum Tool: String, CaseIterable {
         saves += 1
         let slow = Task { [weak self] in try? await Task.sleep(for: .milliseconds(250)); if !Task.isCancelled { self?.busy = "Saving…" } }
         let r: Result<Stamp, any Error>
-        do { r = .success(try await apart { try SpriteFile.save(s, to: u, rule) }) } catch { r = .failure(error) }
+        do { r = .success(try await apart { if rule == .replacing { try SpriteFile.mayReplace(u) }; return try SpriteFile.save(s, to: u, rule) }) } catch { r = .failure(error) }
         saves -= 1
         slow.cancel(); if !isWorking { busy = nil }
         guard copy === mine else { return .failed }
@@ -392,7 +418,7 @@ enum Tool: String, CaseIterable {
         case .success(let stamp):
             origin = Origin(path: u.path, stamp: stamp, isChanged: changes != version)
             isOutdated = false
-            keeper.changed(Work(sprite: sprite, origin: origin))
+            keepPiece()
             drawer.opened(u, s)
             say("Saved.")
             return .saved
@@ -416,10 +442,13 @@ enum Tool: String, CaseIterable {
     /// False when something is still going on.
     @discardableResult func leave() -> Bool {
         guard page == .work else { return true }
-        if pull != nil { drop() }
+        if pull != nil { up() }
         leaveMoving(); stopPlaying()
         if isWorking || isSaving { say("Wait a moment, something is still being worked out."); return false }
-        let isEmpty = origin == nil && editor.steps == 0 && editor.redoName == nil && sprite.cels.allSatisfy { $0.allSatisfy { $0 == nil } }
+        let isEmpty = origin == nil && isBlank && changes == 0
+        // When the file is gone or has other contents now, this is the only place that still has these dots
+        lookOutside()
+        if isOutdated { origin?.isChanged = true }
         if isUnsaved, !isEmpty {
             guard keep() else { tell("The sprite cannot be closed now.", "\(keeper.problem ?? "") Its latest changes are only in memory. Save it as a file first, or free some room on the disk."); return false }
             keeper.wait(); keeper.open(nil)
@@ -446,7 +475,7 @@ enum Tool: String, CaseIterable {
     func quit() -> Bool {
         drawer.save()
         guard page == .work else { return true }
-        if pull != nil { drop() }
+        if pull != nil { up() }
         leaveMoving()
         stop?.set()
         let end = Date().addingTimeInterval(20)

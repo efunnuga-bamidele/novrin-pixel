@@ -73,8 +73,8 @@ public enum Export {
         var n: [String] = []
         if v.hasHalf { n.append("GIF has no half-clear colours: they become clear or full.") }
         if v.most > (v.hasClear ? 255 : 256) { n.append("Some frames have more colours than GIF can hold (\(v.hasClear ? 255 : 256)); they get the closest ones.") }
-        if r.times.contains(where: { $0 < 20 }) { n.append("GIF viewers slow down frames shorter than 20 ms; they become 20 ms.") }
-        if r.times.contains(where: { $0 % 10 != 0 }) { n.append("GIF counts in hundredths of a second: times are rounded, the whole length stays.") }
+        if r.times.contains(where: { $0 < 20 }) { n.append("GIF viewers slow down frames shorter than 20 ms; they become 20 ms, and the whole gets longer.") }
+        if r.times.contains(where: { $0 % 10 != 0 }) { n.append("GIF counts in hundredths of a second: times are rounded by less than that.") }
         return n
     }
 

@@ -85,6 +85,7 @@ import UniformTypeIdentifiers
         let h = host, size = (w: i.look.head.width, h: i.look.head.height)
         guard let into else {
             guard !isLooking else { return }
+            guard desk.aside == nil else { return desk.say("Wait until the last file is ready.") }
             isLooking = true
             let flag = Flag()
             desk.begin("Bringing in “\(i.name)”…", flag)
@@ -144,7 +145,7 @@ import UniformTypeIdentifiers
     private var sent = ""
     /// Writes something beside the window. One at a time.
     private func send(_ label: String, _ name: String, _ body: @escaping @Sendable (Flag, @escaping (Double) -> Void) throws -> String) {
-        guard !isSending else { return desk.say("Wait until the last file is written.") }
+        guard !isSending, desk.aside == nil else { return desk.say("Wait until the last file is ready.") }
         isSending = true; sent = name
         let flag = Flag()
         desk.begin(label, flag)
@@ -168,7 +169,7 @@ import UniformTypeIdentifiers
         }
     }
     func export(_ o: Out) {
-        guard !isSending else { return desk.say("Wait until the last file is written.") }
+        guard !isSending, desk.aside == nil else { return desk.say("Wait until the last file is ready.") }
         desk.leaveMoving()
         let s = desk.sprite, f = s.frame, name = Self.safe(desk.name), r = Reel(s, part: o.part)
         switch o.kind {

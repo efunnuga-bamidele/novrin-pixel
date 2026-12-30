@@ -167,7 +167,7 @@ enum Command: Int, CaseIterable {
         case .lockLayer: d.toggle(lock: l)
         case .layerUp: d.change("Move Layer") { $0.moveLayer(l, to: l + 1) }
         case .layerDown: d.change("Move Layer") { $0.moveLayer(l, to: l - 1) }
-        case .toDots: d.change("Tiles to Dots") { $0.layerToDots() }
+        case .toDots: d.work("Tiles to Dots", "Working…") { q, _ in q.layerToDots() }
         case .toTiles: if s.tiles == nil { d.sheet = .tiles(cuts: true) } else { d.cut(s.tiles!.width, s.tiles!.height, turns: true) }
         case .removeLayer: d.change("Remove Layer") { try $0.removeLayer() }
         case .copyFrame: if d.change("New Frame", { if r.count > 1 { try $0.duplicateFrames(r) } else { try $0.addFrame() } }) { d.chosenFrames = r.count > 1 ? d.sprite.frame...d.sprite.frame + r.count - 1 : nil }
@@ -181,7 +181,7 @@ enum Command: Int, CaseIterable {
         case .lastFrame: d.step(-1)
         case .onion: d.setOnion { $0.isOn.toggle() }
         case .size: d.leaveMoving(); d.sheet = .size
-        case .cutChoice: if let b = s.choice?.used { d.work("Cut the Canvas", "Cutting…") { try $0.cut(to: b, $1) } }
+        case .cutChoice: d.leaveMoving(); if let b = d.sprite.choice?.used { d.work("Cut the Canvas", "Cutting…") { try $0.cut(to: b, $1) } }
         case .cutDrawn: d.work("Cut the Canvas", "Cutting…") { q, stop in let b = q.drawn; guard !b.isEmpty else { throw Trouble("Nothing is drawn yet.") }; try q.cut(to: b, stop) }
         case .turnLeft: d.work("Turn Left", "Turning…") { try $0.turn(.left, $1) }
         case .turnRight: d.work("Turn Right", "Turning…") { try $0.turn(.right, $1) }
@@ -209,6 +209,7 @@ extension Desk {
     func merge() {
         let s = sprite
         if s.layer > 0, !s.layers[s.layer].isVisible || !s.layers[s.layer - 1].isVisible { return say("Both layers must be visible to become one.") }
+        if s.layer > 0, let l = [s.layers[s.layer], s.layers[s.layer - 1]].first(where: \.isLocked) { return say("“\(l.name)” is locked.") }
         let r = Count()
         work("Merge", "Merging…", done: { [self] ok in if ok { let t = Self.words(r.added, r.changed); if !t.isEmpty { say(t, long: true) } } }) { let m = try $0.mergeDown($1); r.set(m.added, m.changed) }
     }
